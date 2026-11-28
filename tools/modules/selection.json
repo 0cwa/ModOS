@@ -135,6 +135,19 @@
       "identity_key": "module.microg-spoof-patch",
       "identity_encoding": "enabled-only",
       "extension_adapter": "microg-spoof-patch"
+    },
+    {
+      "key": "snatchlock",
+      "config": "snatchlock",
+      "health": "snatchlock",
+      "route": "catalog-locked",
+      "helper_id": "snatchlock",
+      "prepare": "prepare_locked_catalog_modules",
+      "selection_field": "SELECTION_MODULE_SNATCHLOCK",
+      "identity_key": "module.snatchlock",
+      "identity_encoding": "enabled-only",
+      "helper_cli": true,
+      "extension_adapter": "snatchlock"
     }
   ],
   "schema_version": 1

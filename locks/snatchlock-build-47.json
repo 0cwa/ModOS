@@ -1,0 +1,33 @@
+{
+  "modules": [
+    {
+      "artifacts": [
+        {
+          "allowed_origins": [
+            "https://github.com",
+            "https://release-assets.githubusercontent.com"
+          ],
+          "apk": {
+            "package_name": "net.yanmaani.snatchlock",
+            "signer_sha256": "799bcac8a1aaa20c6d22f1c803b8ac8826e2459d85ccf75171c6492a175abe32",
+            "version_code": 47
+          },
+          "archive": null,
+          "id": "snatchlock-apk",
+          "immutable_url": "https://github.com/0cwa/snatchlock/releases/download/build-47-ec6e7a04d254/snatchlock-47-ec6e7a04d254.apk",
+          "kind": "apk",
+          "legal": null,
+          "role": "injection-input",
+          "sha256": "8d72e591aecffa759279a48738695e70ae85ead948d128faa2c21bde1f715550",
+          "size": 2027566,
+          "source": null,
+          "source_verification": null,
+          "version": "build-47-ec6e7a04d254"
+        }
+      ],
+      "id": "snatchlock",
+      "version": "build-47-ec6e7a04d254"
+    }
+  ],
+  "schema_version": 1
+}

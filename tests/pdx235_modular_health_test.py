@@ -109,6 +109,22 @@ class HealthAuditTests(unittest.TestCase):
                                       if c["module"] == "shizuku" and c["check"] == "init-service"),
                                  expected)
 
+    def test_snatchlock_observes_preload_and_leaves_admin_enrollment_manual(self):
+        selected = {name: name == "snatchlock" for name, _, _ in audit.MODULES}
+        ctx, fake = fake_ctx()
+        package = "pm path net.yanmaani.snatchlock"
+        apk = "/product/app/SnatchLock/SnatchLock.apk"
+        fake.overrides[package] = (0, f"package:{apk}\n")
+        results = {item["check"]: item["status"] for item in audit.inspect(ctx, selected, "rootless")
+                   if item["module"] == "snatchlock"}
+        self.assertEqual(results, {
+            "snatchlock-package": "PASS",
+            "product-apk": "PASS",
+            "user-enrollment-and-detection": "NOT_TESTED",
+        })
+        self.assertIn(package, [call[-1] for call in fake.calls])
+        self.assertIn(f"test -f {apk}", [call[-1] for call in fake.calls])
+
     def test_every_enabled_module_owns_results_and_disabled_is_not_failure(self):
         ctx, fake = fake_ctx()
         selected = audit.load_config(ROOT / ".github/schedules/lineageos-pdx235.toml")

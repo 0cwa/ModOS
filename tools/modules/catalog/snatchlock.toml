@@ -1,0 +1,62 @@
+schema_version = 2
+id = 'snatchlock'
+name = 'SnatchLock (preload pilot)'
+# The adapter is available. Device compatibility is experimental below.
+status = 'supported'
+adapter = 'snatchlock'
+lifecycle = 'static-image'
+acknowledgement_required = false
+artifact_kinds = ['apk']
+dependencies = []
+conflicts = []
+warnings = []
+reasons = []
+
+[defaults]
+helper_enabled = false
+pixene_profile_enabled = false
+
+[verification]
+schemes = ['sha256', 'apk-signature']
+digest_required = true
+enforced_by = 'adapter'
+
+[[verification.trust_roots]]
+type = 'apk-signer-sha256'
+value = '799bcac8a1aaa20c6d22f1c803b8ac8826e2459d85ccf75171c6492a175abe32'
+
+[compatibility]
+root_modes = ['rootless', 'rooted']
+architectures = ['any']
+
+[compatibility.roms.lineageos]
+status = 'experimental'
+reason = { code = 'snatchlock-device-pilot', message = 'Preload, enrollment, detection, and update behavior still need device evidence.' }
+
+[compatibility.roms.grapheneos]
+status = 'experimental'
+reason = { code = 'snatchlock-device-pilot', message = 'Preload, enrollment, detection, and update behavior still need device evidence.' }
+
+[capabilities.requires]
+selective_signature_spoofing = false
+product_priv_app = false
+custom_init_selinux = false
+abis = ['any']
+# Verified against build 47 with aapt dump badging.
+min_api = 26
+
+[capabilities.provides]
+root = []
+zygisk = []
+selective_signature_spoofing = false
+product_priv_app = false
+custom_init_selinux = false
+
+[legal]
+license = 'GPL-3.0-only'
+source_url = 'https://github.com/0cwa/snatchlock/tree/ec6e7a04d2549be3ea0dec5559e1086fcb752308'
+source_offer_required = true
+upstream_only_fetching = true
+local_only = true
+cache_policy = 'read-write'
+allowed_output_scopes = ['local-unpublished']

@@ -64,6 +64,7 @@ prepare_adapter_extension() {
   if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == true ||
     "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" == true ||
     "${ADDITIONALS[SHIZUKU]}" == true ||
+    "${ADDITIONALS[SNATCHLOCK]}" == true ||
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == true ||
     "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]]; then
     ADAPTER_EXTENSION_PATH="${WORKDIR}/adapter-extension/adapter-extension.toml"
@@ -229,6 +230,7 @@ reset_fixture() {
   ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]="false"
   ADDITIONALS[MICROG]="false"
   ADDITIONALS[SHIZUKU]="false"
+  ADDITIONALS[SNATCHLOCK]="false"
   ADDITIONALS[DEBUG]="false"
   ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]="false"
   ADDITIONALS[ROOT]="false"
@@ -755,6 +757,31 @@ test_shizuku_paired_otas_share_shell_service() {
   done
 }
 
+test_snatchlock_pilot_uses_locked_apk_only_for_local_output() {
+  reset_fixture snatchlock-local
+  ADDITIONALS[SNATCHLOCK]=true
+  ROM_OTA_API_LEVEL=36
+  run_patch
+
+  assert_pair "--module-snatchlock" "${WORKDIR}/modules/snatchlock.zip" "SnatchLock marker"
+  assert_pair "--module-snatchlock-sig" "${WORKDIR}/signatures/snatchlock.zip.sig" "SnatchLock signature marker"
+  assert_pair "--adapter-extension" "${WORKDIR}/adapter-extension/adapter-extension.toml" "SnatchLock trusted extension"
+  assert_prepare_stages "SnatchLock verification" lock resolve artifacts-fetch artifacts-verify
+  grep -Fxq 'snatchlock' "${WORKDIR}/locked-profiles/selected-modules.txt" ||
+    fail "SnatchLock was omitted from the locked catalog profile"
+
+  reset_fixture snatchlock-published
+  ADDITIONALS[SNATCHLOCK]=true
+  ROM_OTA_API_LEVEL=36
+  OUTPUT_SCOPE=published
+  if patch_ota >"${WORKDIR}/rejected.log" 2>&1; then
+    fail "published output accepted the SnatchLock pilot"
+  fi
+  grep -q 'SnatchLock preload pilot requires local-unpublished' "${WORKDIR}/rejected.log" ||
+    fail "SnatchLock rejected published output for the wrong reason"
+  [[ "${#PREPARE_STAGES[@]}" -eq 0 ]] || fail "published SnatchLock started catalog verification"
+}
+
 test_lineage_both_modes_clear_vbmeta_flags() {
   reset_fixture lineage-paired-clear-flags
   ROM_FAMILY="lineageos"
@@ -1031,6 +1058,7 @@ test_disabled_microg_does_not_require_source_sdk
 test_shizuku_prepares_for_supported_rom_profiles_and_provider_devices
 test_shizuku_magisk_composes_rooted_catalog_profile
 test_shizuku_paired_otas_share_shell_service
+test_snatchlock_pilot_uses_locked_apk_only_for_local_output
 test_lineage_both_modes_clear_vbmeta_flags
 test_care_map_compatibility_scope
 test_pdx235_publisher_preflight

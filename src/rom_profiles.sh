@@ -115,6 +115,20 @@ function pdx235_guarded_runtime_care_map_required() {
     "${ROM_OTA_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]
 }
 
+function enforce_snatchlock_pilot() {
+  if [[ "${1}" != local-unpublished ]]; then
+    echo "Error: the SnatchLock preload pilot requires local-unpublished output." >&2
+    return 1
+  fi
+  case "${ROM_FAMILY:-}" in
+  lineageos | grapheneos) ;;
+  *)
+    echo "Error: the SnatchLock preload pilot requires a ModOS LineageOS or GrapheneOS profile." >&2
+    return 1
+    ;;
+  esac
+}
+
 function enforce_output_policy() {
   local output_scope="${1}"
 
@@ -127,6 +141,9 @@ function enforce_output_policy() {
   esac
 
   validate_development_profile "${output_scope}" || return 1
+  if [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]]; then
+    enforce_snatchlock_pilot "${output_scope}" || return 1
+  fi
 
   # Restrict pdx235 publication *before* source download or signing. This stays
   # independent of release-type, FORCE_UPDATE, module selections and root mode.
@@ -252,6 +269,8 @@ function module_selection_fingerprint() {
   local shizuku_lock_digest="disabled"
   local shizuku_adapter_digest="disabled"
   local shizuku_root_mode="disabled"
+  local snatchlock_lock_digest="disabled"
+  local snatchlock_adapter_digest="disabled"
   local exfatprogs_fsck_lock_digest="disabled"
   local exfatprogs_fsck_adapter_digest="disabled"
   local exfatprogs_fsck_payload_digest="disabled"
@@ -280,6 +299,7 @@ function module_selection_fingerprint() {
     "disable-system-updater:DISABLE_SYSTEM_UPDATER"
     "microg-spoof-patch:MICROG_SPOOF_PATCH"
     "shizuku:SHIZUKU"
+    "snatchlock:SNATCHLOCK"
     "fsck-sysfs-sepolicy:FSCK_SYSFS_SEPOLICY"
     "exfatprogs-fsck:EXFATPROGS_FSCK"
   )
@@ -320,6 +340,17 @@ function module_selection_fingerprint() {
     }
     shizuku_adapter_digest="$(_locked_input_digest src/shizuku.py)" || {
       echo "Error: the Shizuku adapter is not clean and checked in." >&2
+      return 1
+    }
+  fi
+
+  if [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ]]; then
+    snatchlock_lock_digest="$(_locked_input_digest locks/snatchlock-build-47.json)" || {
+      echo "Error: the SnatchLock lock is not clean and checked in." >&2
+      return 1
+    }
+    snatchlock_adapter_digest="$(_locked_input_digest src/snatchlock.py)" || {
+      echo "Error: the SnatchLock adapter is not clean and checked in." >&2
       return 1
     }
   fi
@@ -393,6 +424,7 @@ function module_selection_fingerprint() {
     "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" == 'true' ||
     "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ||
     "${ADDITIONALS[SHIZUKU]}" == 'true' ||
+    "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ||
     "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ||
     "${ADDITIONALS[MICROG]}" == 'true' ]]; then
@@ -471,6 +503,9 @@ function module_selection_fingerprint() {
   SELECTION_SHIZUKU_LOCK_SHA256="${shizuku_lock_digest}"
   SELECTION_SHIZUKU_ADAPTER_SHA256="${shizuku_adapter_digest}"
   SELECTION_SHIZUKU_ROOT_MODE="${shizuku_root_mode}"
+  SELECTION_MODULE_SNATCHLOCK="${ADDITIONALS[SNATCHLOCK]}"
+  SELECTION_SNATCHLOCK_LOCK_SHA256="${snatchlock_lock_digest}"
+  SELECTION_SNATCHLOCK_ADAPTER_SHA256="${snatchlock_adapter_digest}"
   SELECTION_MODULE_EXFATPROGS_FSCK="${ADDITIONALS[EXFATPROGS_FSCK]}"
   SELECTION_EXFATPROGS_FSCK_LOCK_SHA256="${exfatprogs_fsck_lock_digest}"
   SELECTION_EXFATPROGS_FSCK_ADAPTER_SHA256="${exfatprogs_fsck_adapter_digest}"

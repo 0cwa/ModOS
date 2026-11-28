@@ -111,6 +111,8 @@ _config_schema_define fdroid_privileged_extension \
   ADDITIONALS_FDROID_PRIVILEGED_EXTENSION false false caller-or-existing-or-default
 _config_schema_define shizuku 'ADDITIONALS[SHIZUKU]' build boolean \
   ADDITIONALS array SHIZUKU ADDITIONALS_SHIZUKU true true caller-or-existing-or-default
+_config_schema_define snatchlock 'ADDITIONALS[SNATCHLOCK]' build boolean \
+  ADDITIONALS array SNATCHLOCK ADDITIONALS_SNATCHLOCK false true caller-or-existing-or-default
 _config_schema_define exfatprogs_fsck 'ADDITIONALS[EXFATPROGS_FSCK]' build boolean \
   ADDITIONALS array EXFATPROGS_FSCK ADDITIONALS_EXFATPROGS_FSCK false true caller-or-existing-or-default
 _config_schema_define fsck_sysfs_sepolicy 'ADDITIONALS[FSCK_SYSFS_SEPOLICY]' build boolean \

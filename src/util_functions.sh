@@ -238,6 +238,7 @@ function append_enabled_module_arguments() {
     "microg-spoof-patch:MICROG_SPOOF_PATCH"
     "boot-animation:BOOT_ANIMATION"
     "shizuku:SHIZUKU"
+    "snatchlock:SNATCHLOCK"
     "fsck-sysfs-sepolicy:FSCK_SYSFS_SEPOLICY"
     "exfatprogs-fsck:EXFATPROGS_FSCK"
   )
@@ -270,6 +271,7 @@ function prepare_adapter_extension() {
     "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" != true &&
     "${ADDITIONALS[MICROG_SPOOF_PATCH]}" != true &&
     "${ADDITIONALS[SHIZUKU]}" != true &&
+    "${ADDITIONALS[SNATCHLOCK]:-false}" != true &&
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" != true &&
     "${ADDITIONALS[EXFATPROGS_FSCK]}" != true ]]; then
     ADAPTER_EXTENSION_PATH=''
@@ -525,6 +527,7 @@ function prepare_locked_catalog_modules() {
 
   [[ "${ADDITIONALS[MICROG]}" == true ]] && selected_modules+=(microg)
   [[ "${ADDITIONALS[SHIZUKU]}" == true ]] && selected_modules+=(shizuku)
+  [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]] && selected_modules+=(snatchlock)
   [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]] && selected_modules+=(exfatprogs-fsck)
   ((${#selected_modules[@]})) || return 0
 
@@ -586,6 +589,11 @@ function prepare_locked_catalog_modules() {
     lock_paths+=("${lock}")
   fi
 
+  if [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]]; then
+    enforce_snatchlock_pilot "${OUTPUT_SCOPE:-}" || return 1
+    lock_paths+=("${repository_root}/locks/snatchlock-build-47.json")
+  fi
+
   cache_path="${WORKDIR}/locked-artifacts"
   plan_dir="${WORKDIR}/locked-profiles"
   combined_lock="${plan_dir}/selected-modules.json"
@@ -640,6 +648,14 @@ function prepare_locked_catalog_modules() {
       echo "Error: locked exfatprogs package failed extraction or ELF validation." >&2
       return 1
     fi
+  fi
+
+  if [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]]; then
+    # Catalog-legacy dispatch uses the CLI module paths as presence markers.
+    # Only the catalog's verified artifact is read by the adapter.
+    mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
+    : >"${WORKDIR}/modules/snatchlock.zip" || return 1
+    : >"${WORKDIR}/signatures/snatchlock.zip.sig" || return 1
   fi
 
   report_path="${OUTPUTS[PATCHED_OTA]}.locked-modules-patch-report.json"
@@ -778,6 +794,7 @@ function patch_ota() {
   prepare_adapter_extension "${my_avbroot_setup}" || return 1
   if [[ "${ADDITIONALS[MICROG]}" == 'true' ||
     "${ADDITIONALS[SHIZUKU]}" == 'true' ||
+    "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
     "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]]; then
     prepare_locked_catalog_modules locked_module_args "${my_avbroot_setup}" || return 1
   fi
