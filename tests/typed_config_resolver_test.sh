@@ -171,6 +171,7 @@ test_local_default_matches_shared_scheduled_settings() (
   assert_equals sda10 "${MAGISK[PREINIT]}" "local bramble preinit device"
   assert_equals both "${RESOLVED_ROOT_MODE}" "local OTA pair"
   assert_equals true "${ADDITIONALS[SHIZUKU]}" "local Shizuku selection"
+  assert_equals false "${ADDITIONALS[SNATCHLOCK]}" "local SnatchLock pilot is opt-in"
   assert_equals true "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" "local stock updater removal"
   assert_equals local-unpublished "${OUTPUT_SCOPE}" "local output scope"
 )

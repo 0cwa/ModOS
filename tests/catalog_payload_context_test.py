@@ -10,12 +10,13 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src import exfatprogs_fsck, shizuku
+from src import exfatprogs_fsck, shizuku, snatchlock
 
 
 class CatalogPayloadContextTest(unittest.TestCase):
     def cases(self):
         return ((shizuku, 'shizuku', 'APK_SHA256', 'APK_SIZE', shizuku.ShizukuModuleError),
+                (snatchlock, 'snatchlock', 'APK_SHA256', 'APK_SIZE', ValueError),
                 (exfatprogs_fsck, 'exfatprogs-fsck', 'PACKAGE_SHA256', 'PACKAGE_SIZE', exfatprogs_fsck.ExfatFsckError))
 
     def fixture(self, module_id, payload=b'fixture payload'):
@@ -26,7 +27,8 @@ class CatalogPayloadContextTest(unittest.TestCase):
             yield io.BytesIO(payload)
         artifact = SimpleNamespace(role='injection-input', size=len(payload),
                                    sha256=hashlib.sha256(payload).hexdigest(), open=opened)
-        context = SimpleNamespace(module_id=module_id, artifact=lambda name: artifact)
+        context = SimpleNamespace(module_id=module_id, output_scope='local-unpublished',
+                                  artifact=lambda name: artifact)
         return context, artifact, calls
 
     def test_reads_capability_without_environment_path(self):
@@ -58,6 +60,13 @@ class CatalogPayloadContextTest(unittest.TestCase):
                     with self.assertRaises(error):
                         module._context_payload(context)
                 self.assertEqual(calls, ['open'])
+
+    def test_snatchlock_rejects_published_context_before_read(self):
+        context, _, calls = self.fixture('snatchlock')
+        context.output_scope = 'published'
+        with self.assertRaisesRegex(ValueError, 'local-unpublished'):
+            snatchlock._context_payload(context)
+        self.assertEqual(calls, [])
 
     def test_wrong_module_cannot_use_the_payload(self):
         for module, module_id, digest, size, error in self.cases():

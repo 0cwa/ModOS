@@ -117,6 +117,11 @@ class SelectionContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'build/install minimum API'):
             self.check()
 
+    def test_snatchlock_pilot_must_reach_the_locked_catalog(self):
+        self.replace('src/util_functions.sh', 'selected_modules+=(snatchlock)', 'selected_modules+=(other)')
+        with self.assertRaisesRegex(ValueError, 'snatchlock: locked catalog selection'):
+            self.check()
+
     def test_missing_rom_policy(self):
         self.replace('src/rom_profiles.sh', 'grapheneos) ADDITIONALS[BCR]=false', 'grapheneos) :')
         with self.assertRaisesRegex(ValueError, 'GrapheneOS exclusion'):

@@ -452,6 +452,44 @@ test_bcr_family_policy_and_effective_identity() (
   done
 )
 
+test_snatchlock_pilot_identity() (
+  load_contract
+  set_selection_fixture
+  OUTPUT_SCOPE=local-unpublished
+  local disabled enabled
+
+  disabled="$(fingerprint)"
+  module_selection_fingerprint >/dev/null
+  if grep -q 'snatchlock' <<<"$(selection_variant_manifest)"; then
+    fail "a disabled SnatchLock pilot changed the selection manifest"
+  fi
+
+  _locked_input_digest() {
+    sha256sum "${1}" | cut -d ' ' -f 1
+  }
+  ADDITIONALS[SNATCHLOCK]=true
+  enabled="$(fingerprint)"
+  [[ "${enabled}" != "${disabled}" ]] || fail "SnatchLock is missing from the fingerprint"
+  module_selection_fingerprint >/dev/null
+  local manifest
+  manifest="$(selection_variant_manifest)"
+  grep -Fxq 'module.snatchlock=true' <<<"${manifest}" || fail "SnatchLock is missing from the manifest"
+  local field
+  for field in SELECTION_SNATCHLOCK_LOCK_SHA256 SELECTION_SNATCHLOCK_ADAPTER_SHA256; do
+    (
+      unset "${field}"
+      if selection_variant_fingerprint >/dev/null 2>&1; then
+        fail "enabled SnatchLock accepted a missing ${field}"
+      fi
+    )
+  done
+
+  OUTPUT_SCOPE=published
+  if module_selection_fingerprint >/dev/null 2>&1; then
+    fail "SnatchLock identity accepted published output"
+  fi
+)
+
 test_shizuku_selection_follows_supported_rom_profiles() (
   local profile family device
   local -a cases=(
@@ -840,6 +878,7 @@ test_invalid_compatible_sepolicy_fails_closed
 test_selection_fingerprint
 test_executable_lock_is_required_and_fingerprinted
 test_selected_legacy_module_versions_are_fingerprinted
+test_snatchlock_pilot_identity
 test_shizuku_selection_follows_supported_rom_profiles
 test_shizuku_adapter_is_required_and_fingerprinted_only_when_enabled
 test_microg_spoof_patch_is_lineage_only_and_fingerprinted_when_enabled

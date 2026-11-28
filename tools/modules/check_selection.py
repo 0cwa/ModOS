@@ -20,11 +20,13 @@ SOURCES = (
     'tools/modules/adapter_extension.json',
     'tools/modules/build_adapter_extension.py',
     'tools/modules/catalog/shizuku.toml',
+    'tools/modules/catalog/snatchlock.toml',
     'tools/modules/catalog/exfatprogs-fsck.toml',
     'tools/modules/compose_locked_inputs.py',
     'src/boot_animation.py',
     'src/disable_system_updater.py',
     'src/shizuku.py',
+    'src/snatchlock.py',
     'src/microg_spoof_patch.py',
     'src/fsck_sysfs_sepolicy.py',
     'src/exfatprogs_fsck.py',
@@ -81,6 +83,7 @@ def check_sources(root, data, sources):
     extension = json.loads(sources['tools/modules/adapter_extension.json'])
     extension_adapters = {item['id']: item for item in extension['adapters']}
     extension_catalogs = {item['source']: item for item in extension['catalog_manifests']}
+    catalog_minimum_apis = {'shizuku': 24, 'exfatprogs_fsck': 24, 'snatchlock': 26}
     for module in modules:
         extension_id = module.get('extension_adapter')
         if extension_id:
@@ -90,7 +93,7 @@ def check_sources(root, data, sources):
                 raise ValueError(f'{module["key"]}: missing trusted extension registration')
             if module.get('helper_id') != extension_id:
                 raise ValueError(f'{module["key"]}: helper ID differs from extension adapter')
-        if module['key'] in {'shizuku', 'exfatprogs_fsck'}:
+        if module['key'] in catalog_minimum_apis:
             catalog_path = f'manifests/{module["helper_id"]}.toml'
             manifest_entry = extension_catalogs.get(catalog_path)
             if not manifest_entry:
@@ -101,7 +104,7 @@ def check_sources(root, data, sources):
             if manifest.get('id') != module['helper_id'] or manifest.get('adapter') != extension_id:
                 raise ValueError(f'{module["key"]}: catalog manifest ID/adapter differs')
             minimum_api = manifest.get('capabilities', {}).get('requires', {}).get('min_api')
-            if type(minimum_api) is not int or minimum_api != 24:
+            if type(minimum_api) is not int or minimum_api != catalog_minimum_apis[module['key']]:
                 raise ValueError(f'{module["key"]}: catalog manifest lacks its evidenced build/install minimum API')
 
     adapter_stage = function_body(setup, 'prepare_adapter_extension')
@@ -170,8 +173,10 @@ def check_sources(root, data, sources):
             preparation = m['prepare']
             if preparation == 'prepare_locked_catalog_modules':
                 function_body(setup, preparation)
-                if f'"${{ADDITIONALS[{flag}]}}"' not in locked_prepare and \
-                        f'ADDITIONALS[{flag}]' not in locked_prepare:
+                toggle_ref = f'${{ADDITIONALS[{flag}]}}'
+                fallback_ref = f'${{ADDITIONALS[{flag}]:-false}}'
+                selection = f'[[ "{toggle_ref}" == true ]] && selected_modules+=({m["helper_id"]})'
+                if selection not in locked_prepare.replace(fallback_ref, toggle_ref):
                     raise ValueError(f'{key}: locked catalog selection is not consumed')
             else:
                 function_body(setup, preparation)

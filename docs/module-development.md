@@ -89,6 +89,22 @@ receipts; do not retain copied build trees or transient `/tmp` paths as the only
 evidence. Distinguish fixture/host validation, built output and device runtime
 acceptance. A module's presence in a catalog proves none of the latter.
 
+## SnatchLock preload pilot
+
+For a local, unpublished LineageOS or GrapheneOS build, enable
+`'ADDITIONALS[SNATCHLOCK]' = true` under `[build]` in the local TOML config.
+The reusable build workflow exposes the same default-off `snatchlock` input.
+The lock pins build 47, its APK signer and digest, and version code 47. The
+adapter installs only `/product/app/SnatchLock/SnatchLock.apk`. Users open
+SnatchLock and enable Device Admin themselves.
+
+Try the standalone APK and preload on the same test device before relying on
+the preload. Compare enrollment, confirm the app can be deactivated, and
+measure detection latency, false locks, battery use, and recovery after reboot,
+recents removal, force-stop, and APK or OTA updates. A package/path health check
+establishes presence. Record device results and review redistribution evidence
+before expanding the pilot's output scope.
+
 ## Root modules and Android build manifests
 
 Keep the broader catalog direction: explicit adapters for image effects, APKs,

@@ -13,6 +13,11 @@
       "source_path": "tools/modules/catalog/exfatprogs-fsck.toml",
       "source": "manifests/exfatprogs-fsck.toml",
       "sha256": "2dc3cae89af2b69d9f27890aac06cf476f1b69457f4c2639c953bf84a334799c"
+    },
+    {
+      "source_path": "tools/modules/catalog/snatchlock.toml",
+      "source": "manifests/snatchlock.toml",
+      "sha256": "b1d5d52ec634c6975ef65aae07411164e0cb820c59dbebdb61987a4782c8e535"
     }
   ],
   "adapters": [
@@ -95,6 +100,22 @@
         "sha256"
       ],
       "trusted_signers": [],
+      "digest_required": true
+    },
+    {
+      "id": "snatchlock",
+      "kind": "catalog-legacy",
+      "source_path": "src/snatchlock.py",
+      "source": "adapters/snatchlock.py",
+      "sha256": "78c9b82b563ef316405dbab6be2bbfd7fdd7eac4ee4a01d5c4f9037d4e214496",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256",
+        "apk-signature"
+      ],
+      "trusted_signers": [
+        "799bcac8a1aaa20c6d22f1c803b8ac8826e2459d85ccf75171c6492a175abe32"
+      ],
       "digest_required": true
     }
   ]

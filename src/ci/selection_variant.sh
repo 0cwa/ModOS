@@ -230,6 +230,24 @@ function selection_variant_manifest() {
     printf '%s\n' "shizuku_adapter_sha256=${SELECTION_SHIZUKU_ADAPTER_SHA256}"
   fi
 
+  # Keep the pilot out of the manifest for builds that do not select it.
+  if [[ "${SELECTION_MODULE_SNATCHLOCK:-false}" == 'true' ]]; then
+    for field in SELECTION_SNATCHLOCK_LOCK_SHA256 SELECTION_SNATCHLOCK_ADAPTER_SHA256; do
+      value="${!field-}"
+      if [[ ! "${value}" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "Error: ${field} must be a SHA-256 digest." >&2
+        return 1
+      fi
+    done
+    printf '%s\n' \
+      "module.snatchlock=true" \
+      "snatchlock_lock_sha256=${SELECTION_SNATCHLOCK_LOCK_SHA256}" \
+      "snatchlock_adapter_sha256=${SELECTION_SNATCHLOCK_ADAPTER_SHA256}"
+  elif [[ "${SELECTION_MODULE_SNATCHLOCK:-false}" != 'false' ]]; then
+    echo "Error: SELECTION_MODULE_SNATCHLOCK must be true or false." >&2
+    return 1
+  fi
+
   # The Companion signer patch changes the system image only when enabled.
   # Omit these fields when disabled to preserve existing unrelated selections.
   # Unset is treated as disabled so older callers keep their fingerprints.
