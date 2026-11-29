@@ -201,20 +201,16 @@ def inject_payload(
                 "rootless Shizuku requires the system image to verify shell startup"
             )
         shell_path = PurePosixPath("/system/bin/sh")
-        shell_labels = [
-            label
-            for pattern, label in system.contexts
-            if pattern.fullmatch(str(shell_path))
-        ]
         shell_entries = [
             entry for entry in system.info.entries if entry.path == shell_path
         ]
         shell_tree_path = system.tree / shell_path.relative_to("/")
+        # AFSR reports the inode's SELinux xattr with an escaped NUL. This is
+        # the label init sees, even when a broad file_contexts rule comes first.
         if (
-            not shell_labels
-            or shell_labels[0] != "u:object_r:shell_exec:s0"
-            or len(shell_entries) != 1
+            len(shell_entries) != 1
             or shell_entries[0].file_type != "RegularFile"
+            or shell_entries[0].xattrs.get("security.selinux") != "u:object_r:shell_exec:s0\\0"
             or not shell_tree_path.is_file()
             or shell_tree_path.is_symlink()
         ):

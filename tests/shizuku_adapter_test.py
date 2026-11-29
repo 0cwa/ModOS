@@ -38,10 +38,15 @@ class FakeSystemFs:
         self.tree = root
         shell_path = PurePosixPath("/system/bin/sh")
         self.contexts = [
+            (re.compile(r"/system(/.*)?"), "u:object_r:system_file:s0"),
             (re.compile(r"/system/bin/sh"), "u:object_r:shell_exec:s0")
         ]
         self.info = SimpleNamespace(
-            entries=[SimpleNamespace(path=shell_path, file_type="RegularFile")]
+            entries=[SimpleNamespace(
+                path=shell_path,
+                file_type="RegularFile",
+                xattrs={"security.selinux": "u:object_r:shell_exec:s0\\0"},
+            )]
         )
         shell = root / "system/bin/sh"
         shell.parent.mkdir(parents=True)
@@ -100,15 +105,17 @@ class ShizukuAdapterTest(unittest.TestCase):
     def test_rootless_shell_path_and_label_are_required(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             system = FakeSystemFs(Path(temporary))
-            system.contexts = []
-            with self.assertRaisesRegex(shizuku.ShizukuModuleError, "shell_exec"):
-                shizuku.inject_payload(
-                    "lineageos",
-                    "rootless",
-                    Path("unused.apk"),
-                    {"product": FakeProductFs(), "system": system},
-                    object,
-                )
+            for xattrs in ({}, {"security.selinux": "u:object_r:system_file:s0\\0"}):
+                with self.subTest(xattrs=xattrs):
+                    system.info.entries[0].xattrs = xattrs
+                    with self.assertRaisesRegex(shizuku.ShizukuModuleError, "shell_exec"):
+                        shizuku.inject_payload(
+                            "lineageos",
+                            "rootless",
+                            Path("unused.apk"),
+                            {"product": FakeProductFs(), "system": system},
+                            object,
+                        )
 
     def test_product_file_context_failure_is_not_ignored(self) -> None:
         product = FakeProductFs(ValueError("missing product context"))
