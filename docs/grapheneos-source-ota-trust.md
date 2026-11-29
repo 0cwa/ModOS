@@ -20,6 +20,11 @@ have reviewed pins for Pixel 8 (`shiba`). A catalog build for another GrapheneOS
 device fails until the device has reviewed pins. LineageOS uses its existing
 provider policy.
 
+The builder validates the device's reviewed pins before acquisition and checks
+them again at patch time. The scheduled and default single-device `shiba`
+workflows enable Shizuku. The multi-device workflow treats Shizuku as an
+explicit opt-in and checks every target before starting the matrix.
+
 ## Pixel 8 signing inputs
 
 The files in [`trust/grapheneos/shiba`](../trust/grapheneos/shiba) were obtained

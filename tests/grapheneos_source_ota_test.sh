@@ -155,4 +155,39 @@ run_case legacy-only legacy-only 'expected one bounded META-INF/com/android/meta
 run_case replaced-during-verify valid 'source OTA changed after staging'
 run_case replaced-after-catalog valid 'source OTA changed after staging'
 run_case replaced-download valid
+
+# The real entry point must reject a requested module for an unpinned target
+# before consulting the provider. Replace curl with an observable failure.
+(
+  curl() { touch "${test_dir}/provider-contacted"; return 1; }
+  export -f curl
+  export test_dir
+  if INTERACTIVE_MODE=false ROM_FAMILY=grapheneos DEVICE_NAME=husky ROOT_MODE=rootless \
+    ADDITIONALS_SHIZUKU=true bash src/main.sh >"${test_dir}/preflight.log" 2>&1; then
+    fail 'an unpinned GrapheneOS Shizuku build was accepted'
+  fi
+  grep -Fq 'no reviewed GrapheneOS source signing pins for husky' "${test_dir}/preflight.log" ||
+    fail "$(<"${test_dir}/preflight.log")"
+  [[ ! -e "${test_dir}/provider-contacted" ]] || fail 'preflight contacted the OTA provider'
+)
+
+# Exercise the matrix's actual Bash body, including the env.toml fallback.
+matrix_script="$(awk '
+  /name: Resolve device matrix/ { matrix = 1 }
+  matrix && /^  release:/ { exit }
+  matrix && /run: \|/ { body = 1; next }
+  body { sub(/^          /, ""); print }
+' .github/workflows/multi-release.yml)"
+export GITHUB_OUTPUT="${test_dir}/matrix-output"
+DEVICES_INPUT='' ROOT_INPUT=false ROOT_MODE_INPUT='' SHIZUKU_INPUT=false bash -c "${matrix_script}"
+grep -Fxq 'devices=[{"device":"shiba","preinit":"sda10"}]' "${GITHUB_OUTPUT}" || fail 'wrong default matrix'
+DEVICES_INPUT=shiba ROOT_INPUT=false ROOT_MODE_INPUT='' SHIZUKU_INPUT=true bash -c "${matrix_script}"
+if DEVICES_INPUT='shiba, husky' ROOT_INPUT=false ROOT_MODE_INPUT='' SHIZUKU_INPUT=true \
+  bash -c "${matrix_script}" >"${test_dir}/matrix.log" 2>&1; then
+  fail 'mixed graph accepted an explicit Shizuku selection'
+fi
+grep -Fq 'no reviewed GrapheneOS source signing pins for husky' "${test_dir}/matrix.log" ||
+  fail "$(<"${test_dir}/matrix.log")"
+DEVICES_INPUT='shiba, husky' ROOT_INPUT=false ROOT_MODE_INPUT='' SHIZUKU_INPUT=false bash -c "${matrix_script}"
+
 echo 'GrapheneOS source OTA fixture tests passed.'

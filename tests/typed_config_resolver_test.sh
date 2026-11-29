@@ -167,8 +167,9 @@ test_local_default_matches_shared_scheduled_settings() (
   done
 
   resolve_root_mode >/dev/null
-  assert_equals bramble "${DEVICE_NAME}" "local default device"
-  assert_equals sda10 "${MAGISK[PREINIT]}" "local bramble preinit device"
+  assert_equals shiba "${DEVICE_NAME}" "local default device"
+  assert_equals shiba:sda10 "${DEVICES}" "multi-device fallback uses the reviewed device"
+  assert_equals sda10 "${MAGISK[PREINIT]}" "local shiba preinit device"
   assert_equals both "${RESOLVED_ROOT_MODE}" "local OTA pair"
   assert_equals true "${ADDITIONALS[SHIZUKU]}" "local Shizuku selection"
   assert_equals false "${ADDITIONALS[SNATCHLOCK]}" "local SnatchLock pilot is opt-in"

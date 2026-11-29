@@ -21,6 +21,7 @@ function main() {
   enforce_output_policy "${OUTPUT_SCOPE}"
   activate_development_profile
   resolve_root_mode
+  validate_grapheneos_catalog_source
 
   # Fetch the latest ROM version and Magisk
   get_latest_version

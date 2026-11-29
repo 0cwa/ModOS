@@ -252,9 +252,9 @@ jobs:
           ADDITIONALS_MAS_COMPATIBLE_SEPOLICY: ${{ inputs.compatible-sepolicy-patching }}
           ADDITIONALS_ROOT: ${{ inputs.root }}
         run: |
-          source src/declarations.sh
-          source src/rom_profiles.sh
+          source src/util_functions.sh
           resolve_rom_profile
+          validate_grapheneos_catalog_source
           echo "ADDITIONALS_BCR=${ADDITIONALS[BCR]}" >> "${GITHUB_ENV}"
           [[ "${PROJECT_NAME}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || {
             echo '::error::PROJECT_NAME must be a repository-safe project name'

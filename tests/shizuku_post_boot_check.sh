@@ -9,6 +9,7 @@ readonly SERVER_PROCESS='shizuku_server'
 
 usage() {
   printf 'Usage: %s rootless|magisk\n' "$0" >&2
+  printf 'Use rootless for the shell/init service on either scheduled shiba OTA. Use magisk for a separate UID 0 Shizuku launcher.\n' >&2
 }
 
 if [[ "$#" -ne 1 ]]; then

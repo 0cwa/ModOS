@@ -486,10 +486,12 @@ is implied by the extracted-file test.
 
 ### Shizuku module
 
-ModOS includes Shizuku by default in local builds, GitHub Actions manual
-builds, and the scheduled GrapheneOS shiba and LineageOS pdx235 releases.
-Set `'ADDITIONALS[SHIZUKU]' = false` in local `env.toml` or turn off the
-`shizuku` input in a manual workflow to omit it.
+Shizuku is enabled by default for the scheduled GrapheneOS Pixel 8 (`shiba`)
+and LineageOS `pdx235` pairs, the local `shiba` configuration, and the
+single-device GrapheneOS `shiba` and LineageOS manual workflow defaults.
+GrapheneOS builds with Shizuku require [reviewed source OTA signing pins](docs/grapheneos-source-ota-trust.md),
+currently available for `shiba`. For another GrapheneOS device, turn off the
+`shizuku` workflow input or set `'ADDITIONALS[SHIZUKU]' = false` in `env.toml`.
 
 For local Shizuku builds, put Android SDK `apksigner` and `apkanalyzer` on
 `PATH` so the pinned helper can verify the APK.
@@ -567,12 +569,14 @@ wireless debugging off, connect by USB, and run the read-only check:
 bash tests/shizuku_post_boot_check.sh rootless
 ```
 
-The script uses `adb -d` throughout. It checks the installed manager, exactly
-one server with the expected UID, and wireless debugging off. In rootless
-mode it also checks the running init service, enforcing SELinux, the server's
-actual shell SELinux domain, and the boot receiver's effective disabled state
-for user 0. A saved explicit enablement fails the check with instructions to
-turn off Start on boot. It probes the manager's Binder provider
+Run the probe with `rootless` on **both** members of the scheduled `shiba`
+pair. The argument selects Shizuku's init-managed shell service probe. The
+`magisk` probe argument is for a separate Shizuku root launcher that runs as
+UID 0. The script uses `adb -d` and checks the manager, one server with the
+expected UID, and wireless debugging off. The `rootless` probe also checks
+the init service, enforcing SELinux, the server's shell domain, and the boot
+receiver's effective disabled state for user 0. A saved explicit enablement
+fails the check with instructions to turn off Start on boot. It probes the manager's Binder provider
 using `getBinder`; an unsupported response or inability to unpack its custom
 Parcelable is inconclusive. It does not reboot, change settings, install
 anything, or grant permissions. Exit status is 0 when the automated checks
@@ -619,7 +623,12 @@ Scheduled runs normally skip an exact selection that is already published. Set `
 
 ### Multiple devices
 
-Run [multi-release.yml](.github/workflows/multi-release.yml) manually to build multiple GrapheneOS devices through the same release preflight. Enter a comma-separated list such as `bramble, shiba`; rooted builds use `device:MAGISK_PREINIT`, for example `bramble:sda10, shiba:sda10`. When the workflow input is empty it reads `DEVICES` from `env.toml`.
+Run [multi-release.yml](.github/workflows/multi-release.yml) manually to build
+multiple GrapheneOS devices. Enter a comma-separated list of device code names.
+For Magisk builds, use `device:MAGISK_PREINIT` for each entry, for example
+`shiba:sda10`. An empty device input uses `DEVICES` from `env.toml`, which
+defaults to `shiba:sda10`. Shizuku is opt-in for the matrix. A matrix requesting
+Shizuku fails before any build starts if any target lacks reviewed source pins.
 
 ### Hop Between Root and Rootless
 
