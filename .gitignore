@@ -13,7 +13,6 @@ avb.key
 ota.key
 ota.crt
 avb_pkmd.bin
-!trust/grapheneos/*/avb_pkmd.bin
 
 # Python virtual environment
 venv

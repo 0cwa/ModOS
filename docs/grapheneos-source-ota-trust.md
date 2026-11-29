@@ -33,7 +33,7 @@ The [factory archive](https://releases.grapheneos.org/shiba-install-2026111800.z
 verified under the `factory images` namespace using its
 [detached SSH signature](https://releases.grapheneos.org/shiba-install-2026111800.zip.sig).
 
-- `avb_pkmd.bin` is the archive member `shiba-install-2026111800/avb_pkmd.bin`.
+- `avb-public-key.bin` is the archive member `shiba-install-2026111800/avb_pkmd.bin`.
   Its SHA-256 is `cd7479653aa88208f9f03034810ef9b7b0af8a9d41e2000e458ac403a2acb233`,
   the [published Pixel 8 verified boot fingerprint](https://grapheneos.org/install/cli#verified-boot-key-hash).
 - `ota.x509.pem` is `keys/releasekey.x509.pem` from

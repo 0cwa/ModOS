@@ -89,7 +89,7 @@ run_case() (
 
   run_executable_tool() {
     [[ "$#" == 9 && "$1 $2 $3 $4" == 'avbroot ota verify --input' &&
-      "$6 $7 $8 $9" == '--cert-ota trust/grapheneos/shiba/ota.x509.pem --public-key-avb trust/grapheneos/shiba/avb_pkmd.bin' ]] ||
+      "$6 $7 $8 $9" == '--cert-ota trust/grapheneos/shiba/ota.x509.pem --public-key-avb trust/grapheneos/shiba/avb-public-key.bin' ]] ||
       fail "unexpected verifier invocation: $*"
     [[ "$5" == "${WORKDIR}"/source-ota.*/"${GRAPHENEOS[OTA_TARGET]}.zip" &&
       "$(stat -c '%a' -- "$(dirname -- "$5")")" == 700 && "$(stat -c '%a' -- "$5")" == 400 ]] ||
@@ -123,7 +123,7 @@ run_case() (
     cmp -- "$1" "${test_dir}/${fixture}.zip" || fail 'patch input differs from verified bytes'
     [[ " $* " == *" --input $1 "* &&
       " $* " == *' --verify-cert-ota trust/grapheneos/shiba/ota.x509.pem '* &&
-      " $* " == *' --verify-public-key-avb trust/grapheneos/shiba/avb_pkmd.bin '* &&
+      " $* " == *' --verify-public-key-avb trust/grapheneos/shiba/avb-public-key.bin '* &&
       " $* " == *' --patch-arg=--rootless '* &&
       " $* " == *' --secondary-patch-arg=--magisk '* ]] || fail 'unexpected helper arguments'
     printf 'patch\n' >>"${WORKDIR}/events"

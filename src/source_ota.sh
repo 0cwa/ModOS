@@ -37,7 +37,7 @@ function patch_authenticated_grapheneos_source() {
   validate_device_name || return 1
   trust_dir="trust/grapheneos/${DEVICE_NAME}"
   if ! verify_checked_in_locked_input "${trust_dir}/ota.x509.pem" ||
-    ! verify_checked_in_locked_input "${trust_dir}/avb_pkmd.bin"; then
+    ! verify_checked_in_locked_input "${trust_dir}/avb-public-key.bin"; then
     echo "Error: no reviewed GrapheneOS source signing pins for ${DEVICE_NAME}." >&2
     return 1
   fi
@@ -56,10 +56,10 @@ function patch_authenticated_grapheneos_source() {
   if cp --reflink=auto -- "${1}" "${archive}" && chmod 400 -- "${archive}" &&
     digest="$(sha256sum <"${archive}")" &&
     ROM_OTA_API_LEVEL="$(inspect_grapheneos_source_ota "${archive}" \
-      "${trust_dir}/ota.x509.pem" "${trust_dir}/avb_pkmd.bin" "${digest%% *}" \
+      "${trust_dir}/ota.x509.pem" "${trust_dir}/avb-public-key.bin" "${digest%% *}" \
       "${DEVICE_NAME}" "${VERSION[GRAPHENEOS]}")"; then
     echo "Authenticated GrapheneOS source OTA SDK level: ${ROM_OTA_API_LEVEL}"
-    patch_ota_with_source "${archive}" "${trust_dir}/avb_pkmd.bin" \
+    patch_ota_with_source "${archive}" "${trust_dir}/avb-public-key.bin" \
       "${trust_dir}/ota.x509.pem" "${digest%% *}" || status=$?
   else
     status=1
