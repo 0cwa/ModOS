@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "full": {
+    "location_ota": "https://github.com/0cwa/ModOS/releases/download/2026111800/shiba-2026111800-magisk-v30.7-cb5eaa2fcda7b8b0ed81c82987dfe65115227464217b0f1a90fe1dd452617b7a-48c0d12.zip",
+    "location_csig": "https://github.com/0cwa/ModOS/releases/download/2026111800/shiba-2026111800-magisk-v30.7-cb5eaa2fcda7b8b0ed81c82987dfe65115227464217b0f1a90fe1dd452617b7a-48c0d12.zip.csig"
+  }
+}
