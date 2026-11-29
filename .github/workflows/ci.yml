@@ -150,6 +150,7 @@ jobs:
         shell: bash
         env:
           REQUIRE_EXFAT_SOURCE_BUNDLE: "true"
+          TMPDIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
           bash tests/declarations_config_test.sh
