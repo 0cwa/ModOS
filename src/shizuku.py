@@ -221,12 +221,19 @@ def inject_payload(
 
     apk_bytes, native_libraries = _read_payload(apk_path, verified_bytes=verified_bytes)
     product = ext_fs["product"]
+    existing_paths = {entry.path for entry in product.info.entries}
     requests: list[Any] = []
 
     def directory(path: str) -> None:
         requests.append(install_request(path, "Directory", 0o755, 0, 0))
 
-    directory("/app")
+    def parent_directory(path: str) -> None:
+        # The helper validates existing parents against the unpacked tree.
+        # Preserve the stock permissions and labels of shared directories.
+        if PurePosixPath(path) not in existing_paths:
+            directory(path)
+
+    parent_directory("/app")
     directory("/app/Shizuku")
     requests.append(
         install_request(
@@ -252,13 +259,13 @@ def inject_payload(
             )
 
     if root_mode == "rootless":
-        directory("/etc/init")
+        parent_directory("/etc/init")
         requests.append(
             install_request(
                 "/etc/init/shizuku.rc", "RegularFile", 0o644, 0, 0, _rootless_init_rc()
             )
         )
-        directory("/etc/sysconfig")
+        parent_directory("/etc/sysconfig")
         requests.append(
             install_request(
                 "/etc/sysconfig/modos-shizuku.xml",
@@ -269,7 +276,7 @@ def inject_payload(
                 _rootless_component_overrides(),
             )
         )
-        directory("/bin")
+        parent_directory("/bin")
         requests.append(
             install_request(
                 "/bin/shizuku",

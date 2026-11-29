@@ -52,7 +52,7 @@
       "kind": "catalog-legacy",
       "source_path": "src/shizuku.py",
       "source": "adapters/shizuku.py",
-      "sha256": "f42d55a4d47509492665851fcbdc980758cf8182813229ffa8c3ae7ef7e4e1c9",
+      "sha256": "30dc2507b69e94ca8ad3bc892ebd04664f3cadd85ca70f0905601d8892ed6270",
       "target": "_module_class",
       "verification_schemes": [
         "sha256",

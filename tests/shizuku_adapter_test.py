@@ -54,8 +54,9 @@ class FakeSystemFs:
 
 
 class FakeProductFs:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(self, error: Exception | None = None, *, existing: tuple[str, ...] = ()) -> None:
         self.error = error
+        self.info = SimpleNamespace(entries=[SimpleNamespace(path=PurePosixPath(path)) for path in existing])
         self.requests = []
 
     def install(self, requests, *, label_mountpoint: str):
@@ -198,6 +199,19 @@ class ShizukuAdapterTest(unittest.TestCase):
                     )
                 else:
                     self.assertFalse(any(path.startswith(("/etc/", "/bin/")) for path in files))
+
+    def test_preserves_existing_shared_product_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            product = FakeProductFs(existing=("/app", "/etc/init", "/bin", "/app/Shizuku"))
+            with patch.object(shizuku, "_read_payload", return_value=(b"apk", {
+                "arm64-v8a": {name: b"elf" for name in shizuku.APK_NATIVE_LIBRARIES}
+            })):
+                paths = shizuku.inject_payload(
+                    "grapheneos", "rootless", Path("manager.apk"),
+                    {"product": product, "system": FakeSystemFs(Path(temporary))}, InstallRequest,
+                )
+        self.assertTrue({"/app", "/etc/init", "/bin"}.isdisjoint(paths))
+        self.assertTrue({"/app/Shizuku", "/etc/sysconfig", "/bin/shizuku"}.issubset(paths))
 
     def _run_launcher(self, runtime_abi: str, *, missing_library: bool = False):
         """Execute the generated script with only Android's paths substituted.
