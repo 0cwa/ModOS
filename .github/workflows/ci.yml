@@ -62,7 +62,9 @@ jobs:
         run: python3 tests/companion_continuity_test.py
 
       - name: Verify pinned exfatprogs package with image adapter
-        run: python3 src/ci/check_exfatprogs_artifact.py
+        run: |
+          python3 src/ci/check_exfatprogs_artifact.py
+          python3 tests/exfatprogs_apt_snapshot_test.py
 
       - name: Setup Rust for compiled SELinux policy patcher
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # Rust 1.99.1
@@ -98,7 +100,7 @@ jobs:
           git -C "${helper}" fetch --quiet --depth=1 origin "${VERSION[AVBROOT_SETUP]}"
           git -C "${helper}" checkout --quiet --detach FETCH_HEAD
           test "$(git -C "${helper}" rev-parse HEAD)" = "${VERSION[AVBROOT_SETUP]}"
-          "${RUNNER_TEMP}/module-tool-venv/bin/python" "${helper}/module-tool.py" lock verify --lock locks/exfatprogs-termux-v1.4.3.json
+          "${RUNNER_TEMP}/module-tool-venv/bin/python" "${helper}/module-tool.py" lock verify --lock locks/exfatprogs-termux.json
 
       - name: Verify deterministic exfatprogs corresponding-source bundle
         run: python3 src/ci/build_exfatprogs_source_bundle.py --output-dir "${RUNNER_TEMP}/exfatprogs-source-ci" --check-deterministic
@@ -148,6 +150,7 @@ jobs:
         shell: bash
         env:
           REQUIRE_EXFAT_SOURCE_BUNDLE: "true"
+          TMPDIR: /tmp
         run: |
           set -euo pipefail
           bash tests/declarations_config_test.sh

@@ -76,7 +76,7 @@ on:
         type: boolean
         default: true
       exfatprogs-fsck:
-        description: Replace fsck.exfat with the locked Termux exfatprogs 1.4.3 build and publish its corresponding-source bundle
+        description: Replace fsck.exfat with the locked Termux exfatprogs 1.4.5 build and publish its corresponding-source bundle
         required: false
         type: boolean
         default: false

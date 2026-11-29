@@ -9,40 +9,44 @@
     ],
     "original_runpath": "/data/data/com.termux/files/usr/lib",
     "package_path": "./data/data/com.termux/files/usr/bin/fsck.exfat",
-    "sha256": "6d88dd967484e80a7d8c5b4930109b8f3d9f46118a45d2071f5aa446859a0b93",
-    "size": 72112
+    "sha256": "a651d9b9c51fb4b429f9fb00e5d4442f8e51c0a6286e3f3f30f96e5d1e095a82",
+    "size": 78016
   },
   "package": {
     "architecture": "aarch64",
-    "filename": "pool/main/e/exfatprogs/exfatprogs_1.4.3_aarch64.deb",
+    "filename": "pool/main/e/exfatprogs/exfatprogs_1.4.5_aarch64.deb",
     "name": "exfatprogs",
-    "sha256": "b177a2254245170dac3dab200e972e8dc7ac06777713d033da8e1516e32685e9",
-    "size": 89540,
-    "version": "1.4.3"
+    "sha256": "eeb9ed5f90371591490d90b4d369e33cd0c332ccab905538e53be100b5c73257",
+    "size": 93976,
+    "version": "1.4.5"
   },
   "repository": {
     "base_url": "https://packages.termux.dev/apt/termux-main",
-    "build_verification": "The module-tool verifies locked artifact URL, size, and SHA-256. It does not re-fetch or verify the signed InRelease/Packages metadata; those hashes and the signing fingerprint record the prior audit only.",
-    "inrelease_sha256": "fc02e360f8b446720de47d67e95f0bed51aa07a3c3e63d7c8b6f0595dcef5e05",
+    "build_verification": "CI verifies the retained signed InRelease and Packages.gz snapshot. The module-tool verifies locked artifact URL, size, and SHA-256 without depending on rolling APT metadata.",
+    "inrelease_date": "Sun, 29 Nov 2026 04:34:56 UTC",
+    "inrelease_sha256": "dbbedd8c39200d01546bc21ae439db16d5436e2c440e9943b90c72bf4564a29d",
     "origin": "termux-main stable",
     "packages_index": "main/binary-aarch64/Packages.gz",
-    "packages_index_sha256": "8375792232267cb852ccfae0ff60617f159e37d7f8be847a6f90f757bcf54cdb",
+    "packages_index_sha256": "0ff1b90c7fd3ec2615f326b9fad2b7c32a1d26a7eb303bf4cf34f89400a6d20e",
+    "packages_index_size": 736979,
     "signature_verification_at_build": false,
     "signing_key_file": "termux-autobuilds.gpg",
-    "signing_key_fingerprint": "CC72CF8BA7DBFA0182877D045A897D96E57CF20C"
+    "signing_key_fingerprint": "CC72CF8BA7DBFA0182877D045A897D96E57CF20C",
+    "signing_key_recipe_commit": "772511968013904933c1a53856be80b8de3c66e7",
+    "signing_key_sha256": "21c385d5a30107453bd60582d64e2f6e5f5ce11e340ac05e57f943f9c0235420"
   },
   "schema_version": 1,
   "source_offer": {
     "license": "GPL-2.0",
-    "source_fetch_url": "https://raw.githubusercontent.com/termux/termux-packages/76ffc81c5802ca140d27080c8d4c431243e3e10e/packages/exfatprogs/build.sh",
+    "source_fetch_url": "https://raw.githubusercontent.com/termux/termux-packages/772511968013904933c1a53856be80b8de3c66e7/packages/exfatprogs/build.sh",
     "source_offer_policy": "Published exfatprogs output is allowed only when the exact locked upstream archive, exact pinned Termux recipe and bounded Termux build-control source closure, ModOS adapter, provenance, applicable license texts, and a hash manifest are attached. The closure is not the complete Termux repository or compiler/toolchain/dependency environment and does not claim full binary reproducibility.",
-    "source_revision": "1.4.3",
-    "source_sha256": "d745a0e7f97e1c36fad97148062ba4c496724e212d6075ff3129355d9054e218",
-    "source_size": 236950,
-    "source_url": "https://github.com/exfatprogs/exfatprogs/archive/refs/tags/1.4.3.tar.gz",
-    "termux_build_framework_archive_sha256": "ba8a91ccd2697e7b07f5a6a561d94c6f6a75fbb89f7df151ea850a1d7afcc2b0",
-    "termux_build_framework_archive_size": 10095760,
-    "termux_build_framework_closure_file_count": 98,
+    "source_revision": "1.4.5",
+    "source_sha256": "7f2c8aa42e8c416326573e3b77f4c9984917d037a2158d24123f88d412956680",
+    "source_size": 258586,
+    "source_url": "https://github.com/exfatprogs/exfatprogs/archive/refs/tags/1.4.5.tar.gz",
+    "termux_build_framework_archive_sha256": "065eb210ba69dc6c4aa16e908edeff7a5553a62f9b5feafd53b6e100aaf1870d",
+    "termux_build_framework_archive_size": 9651063,
+    "termux_build_framework_closure_file_count": 100,
     "termux_build_framework_closure_members": [
       {
         "path": "LICENSE.md",
@@ -51,12 +55,12 @@
       },
       {
         "path": "build-package.sh",
-        "sha256": "8081a708bdcb2a8741017f51b1e8f6228955164ed87219d3c9ddf0847f3622cb",
-        "size": 36965
+        "sha256": "5a7e3c1b85a8ddd6b5c197c47d6d384de4b387fa5114a0f679f19d9925f02204",
+        "size": 37513
       },
       {
         "path": "packages/exfatprogs/build.sh",
-        "sha256": "22fe42c9a2c001461b2ee874e0e7c02dd37d49968140365909c3deb14de28260",
+        "sha256": "aa8ed82970bcf87ba48117450cbd2cf0fddf991ca1e442849a0797528eb67e40",
         "size": 585
       },
       {
@@ -101,8 +105,8 @@
       },
       {
         "path": "scripts/build/get_source/termux_git_clone_src.sh",
-        "sha256": "bf4609fa2e3d6ddf0ca7dbce4069b940fa36fe596565fcfd7b6f69e973a273b3",
-        "size": 2973
+        "sha256": "0ebc78c5b9dc368efef51293a755ffe5eb7239eeca9b38a7644f7dd8ff72bed5",
+        "size": 3154
       },
       {
         "path": "scripts/build/get_source/termux_step_get_source.sh",
@@ -151,13 +155,18 @@
       },
       {
         "path": "scripts/build/setup/termux_setup_build_python.sh",
-        "sha256": "3ca8b971d86259d71537ad814581a5c0f130fc8ddef8fc347901061cd8c9bd36",
+        "sha256": "d78d8faa6b28a2909f936e4d570f6b26d9511d41db43fdc518337037920d7c75",
         "size": 4375
       },
       {
+        "path": "scripts/build/setup/termux_setup_bun.sh",
+        "sha256": "22c24ed82f99c7e9b92c80ebec4ff5db405fd616426d95bb0db5532e27d474c7",
+        "size": 1333
+      },
+      {
         "path": "scripts/build/setup/termux_setup_cabal.sh",
-        "sha256": "7974a2c2c2b15b42ca2acb3cf2e5debac31df1856565f860c3b2f2f1322bf417",
-        "size": 2093
+        "sha256": "b1a30b31e07c34dd2c18731f4562a37d03fb7b265690b1934eac19728892f162",
+        "size": 2126
       },
       {
         "path": "scripts/build/setup/termux_setup_capnp.sh",
@@ -171,23 +180,28 @@
       },
       {
         "path": "scripts/build/setup/termux_setup_cmake.sh",
-        "sha256": "b2c8133693a155e50d131324a3d1844e298296b39a42efebeaa07d541eca451b",
+        "sha256": "b310f79dc12212a44e94e3aeaf8fe51b793d78ef68f2e4084ff4d59f9af90cbe",
         "size": 1912
       },
       {
         "path": "scripts/build/setup/termux_setup_crystal.sh",
-        "sha256": "9f893497a520744f84bf086b7abb65f9ca96728ffe2bc053dddfe20dcaeb92da",
+        "sha256": "dc8fb6d67a6b3e6ce6d154547620438b5d597afbd1c98bc886c340bcb447c258",
         "size": 1511
       },
       {
         "path": "scripts/build/setup/termux_setup_dotnet.sh",
-        "sha256": "01a994709f00feb57c7cf1723b70fd6af3368c991869760f41899c10e1b86acc",
-        "size": 4056
+        "sha256": "186f28cba5f92b1d4e4c936de469e825b12f88108e63ee213d990a79e925b5f0",
+        "size": 4283
+      },
+      {
+        "path": "scripts/build/setup/termux_setup_electron.sh",
+        "sha256": "8f00a52875720a4ef0eb88b30dbf85e9c50c921f3800bca677f22081cdcc8c42",
+        "size": 1752
       },
       {
         "path": "scripts/build/setup/termux_setup_flang.sh",
-        "sha256": "00bad3888f27b62c2226ddf7daa029fcdbc8d199dbcc6d567b876f62b1296c11",
-        "size": 4012
+        "sha256": "650c1245b46b35aacb0e6e3078e9bd05fa8c020656596fcdee4e5de7858fc15e",
+        "size": 4010
       },
       {
         "path": "scripts/build/setup/termux_setup_ghc.sh",
@@ -211,13 +225,8 @@
       },
       {
         "path": "scripts/build/setup/termux_setup_golang.sh",
-        "sha256": "516a07d3d0018934a08f6468baeb0ce09669a662b3364d366b9a5ec4432efd72",
-        "size": 2127
-      },
-      {
-        "path": "scripts/build/setup/termux_setup_jailbreak_cabal.sh",
-        "sha256": "12bf8e8bc9a737b1d9882ed04f90d884925c69d92d917884e7c8b37c55c06e27",
-        "size": 1638
+        "sha256": "1190c74081b97014696dca49f3f505d112b835e65b622414b5cebe98c6f3bb3c",
+        "size": 2224
       },
       {
         "path": "scripts/build/setup/termux_setup_ldc.sh",
@@ -228,6 +237,11 @@
         "path": "scripts/build/setup/termux_setup_meson.sh",
         "sha256": "afc9dce9bdbe5345af01ba1264665621d4470ef98bf1f1bc29b42ed644d1d93c",
         "size": 4045
+      },
+      {
+        "path": "scripts/build/setup/termux_setup_nim.sh",
+        "sha256": "791fe32ae9acddfa357d8bc4bc3555e35f60485b18d84b993429b8702aca6aac",
+        "size": 1162
       },
       {
         "path": "scripts/build/setup/termux_setup_ninja.sh",
@@ -241,8 +255,8 @@
       },
       {
         "path": "scripts/build/setup/termux_setup_nodejs.sh",
-        "sha256": "7a1097db14f1b704ca4673627174a4ebb0a126ee68fcb5c29eaedfa13e906861",
-        "size": 1900
+        "sha256": "f77abc1bbeb57b2cdd536bec99c9ceeb7de3c0ce5a41eff7bb2ce9ede36ccd26",
+        "size": 2046
       },
       {
         "path": "scripts/build/setup/termux_setup_pkg_config_wrapper.sh",
@@ -256,7 +270,7 @@
       },
       {
         "path": "scripts/build/setup/termux_setup_protobuf.sh",
-        "sha256": "08810698986696306ab4e28678818ae15530464cd639396135b493022c3bc003",
+        "sha256": "779e90d7e0945a72a16fac621f4e3a3e5912475bb262936671ec16fef7f5a9ea",
         "size": 1143
       },
       {
@@ -271,33 +285,33 @@
       },
       {
         "path": "scripts/build/setup/termux_setup_swift.sh",
-        "sha256": "d745d66b8ef793d99d68ce997d6334e13edbebe4565389f4b2ed6189d0a248c6",
+        "sha256": "00df1a396b2fe5c3eed8d4819742278428b674139e36f54c170a8e42184f53e2",
         "size": 2523
       },
       {
         "path": "scripts/build/setup/termux_setup_treesitter.sh",
-        "sha256": "129e202a2dc36507b11a806dbaa11b28481d86a2d480142aadfd3adcdf085584",
-        "size": 2669
+        "sha256": "a730e805d2e0e3debf635357a6a239650dacf95fbf2f358d949585b64cc73f16",
+        "size": 2426
       },
       {
         "path": "scripts/build/setup/termux_setup_xmake.sh",
-        "sha256": "044810a268f5b761f903f9db92b21176a58808846873f87d4a921027b387889b",
+        "sha256": "513e7e9fa0ecb9d654f9b3fac47563f7d354462de3854c60ac0b0759449f20de",
         "size": 2288
       },
       {
         "path": "scripts/build/setup/termux_setup_zig.sh",
-        "sha256": "d2185d4ba938c143d78e75b6b72fc20178939c0ee897a7de3adb6b657860df36",
-        "size": 3852
+        "sha256": "07e39eec624f1a3fc1aa0ac646c2172d7d028d621b403753995f58ef923ebd7e",
+        "size": 4036
       },
       {
         "path": "scripts/build/termux_create_debian_subpackages.sh",
-        "sha256": "2690857b0a467b635c1050ba50181a315293de9f162806be77b3a6db4007e2bf",
-        "size": 7916
+        "sha256": "76ec32cb5f3d161bcb012637a6c5b89d39d63444de046f80dd41af4ee6388490",
+        "size": 7958
       },
       {
         "path": "scripts/build/termux_create_pacman_subpackages.sh",
-        "sha256": "8910534b38deb3a9fbd9464891b7982646a959d882457841888ef8b019385b0b",
-        "size": 9882
+        "sha256": "c13a6b594b3707165b91a2c7c9cc3f0b491273957c728ae2ba1c1546df48a995",
+        "size": 9944
       },
       {
         "path": "scripts/build/termux_download.sh",
@@ -306,13 +320,13 @@
       },
       {
         "path": "scripts/build/termux_download_deb_pac.sh",
-        "sha256": "c03a411ab01324685876fc3c4e56712b7e918650635d770c5f595698731212b3",
-        "size": 6138
+        "sha256": "5895c2728ab0d21e32958692f4ed246f87b585a0dc54a2b0a0c5dfd8069c496e",
+        "size": 6555
       },
       {
         "path": "scripts/build/termux_download_ubuntu_packages.sh",
-        "sha256": "5782004e84d1d8fb13ff30c4a89fe6d21cb649ca3b9e5f72147266a8822c14c9",
-        "size": 2654
+        "sha256": "f027896586bff31eef05cb1fa90fde3bad1e25c6f68f136e62bbd19f67c372b2",
+        "size": 2658
       },
       {
         "path": "scripts/build/termux_error_exit.sh",
@@ -331,8 +345,8 @@
       },
       {
         "path": "scripts/build/termux_step_cleanup_packages.sh",
-        "sha256": "7221bc45ec92da4cd650900aa2776b27d584869b813890359d0c13dcc60cd348",
-        "size": 1264
+        "sha256": "5f52c779f97bb96f8a639de387e15b1e80946a5b0c65a61cce7a8d51737bc108",
+        "size": 1317
       },
       {
         "path": "scripts/build/termux_step_copy_into_massagedir.sh",
@@ -346,8 +360,8 @@
       },
       {
         "path": "scripts/build/termux_step_create_debian_package.sh",
-        "sha256": "6ba3328c38c7e9269956b00bcffebfaab9caf15cd5ecd8b80486f98c184c22ef",
-        "size": 4150
+        "sha256": "aa61120c840465e016b51da103fd3540079febf1cfed0d636810296dd73e90ff",
+        "size": 4191
       },
       {
         "path": "scripts/build/termux_step_create_debscripts.sh",
@@ -361,13 +375,13 @@
       },
       {
         "path": "scripts/build/termux_step_create_pacman_package.sh",
-        "sha256": "dfadcb6b9ddbacf01550ac7fa1834128ae8c7ea7f9b770645b8525b4d25b428d",
-        "size": 5964
+        "sha256": "e1499e9441f043ded1f3e56e3624e8dfd5f3b589c594e5eb625500b77e1bd03e",
+        "size": 6026
       },
       {
         "path": "scripts/build/termux_step_create_python_debscripts.sh",
-        "sha256": "ab255ddeed3db4123e3d55696b3b2bacff85a787ee982c57e725e1e1d8d19c54",
-        "size": 6832
+        "sha256": "c7e0646d408faa7d31aec12d0f6e9dd331aa6040a722e1849f1dc780a333d365",
+        "size": 6915
       },
       {
         "path": "scripts/build/termux_step_create_subpkg_debscripts.sh",
@@ -381,8 +395,8 @@
       },
       {
         "path": "scripts/build/termux_step_elf_cleaner.sh",
-        "sha256": "c6ea207a1f5b2a8f44fbf673b709fa9ed7205f01cbd719b6651626f8649b4d6e",
-        "size": 370
+        "sha256": "4de11d2419fe7898810be2efbcbb3f60b4b53981522ee92692e8f0a7bdc91015",
+        "size": 448
       },
       {
         "path": "scripts/build/termux_step_finish_build.sh",
@@ -391,8 +405,8 @@
       },
       {
         "path": "scripts/build/termux_step_get_dependencies.sh",
-        "sha256": "c7ebdc129fa06e1bbc3ad1127938c8f798ed799945d50c2c4123531a1a128203",
-        "size": 6443
+        "sha256": "34e6b15a7a3d52be074161b7adc841a2a25a33b5014ebff39c31c43cf803bd54",
+        "size": 6552
       },
       {
         "path": "scripts/build/termux_step_get_dependencies_python.sh",
@@ -416,8 +430,8 @@
       },
       {
         "path": "scripts/build/termux_step_install_license.sh",
-        "sha256": "d1c5768191012d9e0099c80d5fb2f8c7c26499eaba61087534d93e08948ba337",
-        "size": 4406
+        "sha256": "794cd0a55536d9a1bdab92a281a09fc4c44ad1c43f90458213f6e00010ad0780",
+        "size": 5273
       },
       {
         "path": "scripts/build/termux_step_install_pacman_hooks.sh",
@@ -441,8 +455,8 @@
       },
       {
         "path": "scripts/build/termux_step_massage.sh",
-        "sha256": "803aeff2786d59affe61006b43221b2192d538255517fb0502759e36245ed8f5",
-        "size": 18819
+        "sha256": "5a6e10b85a04e9c2cdcbd5cbf2be56ea49786b97ffe73981e68d25b7d4c93c1d",
+        "size": 18846
       },
       {
         "path": "scripts/build/termux_step_override_config_scripts.sh",
@@ -466,18 +480,18 @@
       },
       {
         "path": "scripts/build/termux_step_setup_cgct_environment.sh",
-        "sha256": "46304cf81b73d5d445b981b9b5975e0adbaf44c03cd2612cb1c4d21998738368",
-        "size": 4258
+        "sha256": "5605a26c23b48190ce0efd324926f82aa1bab117eb8a7d60b14f932ae2048632",
+        "size": 4261
       },
       {
         "path": "scripts/build/termux_step_setup_toolchain.sh",
-        "sha256": "f00f27f9b6af82fe6f46769a38135807f2745bdd37867ddfea4a0b7d3bf8e2bd",
+        "sha256": "8ccffe8d8eb77a481a06a6bae1ec11080c592bcfa96f73dbd54a5f0279521364",
         "size": 1297
       },
       {
         "path": "scripts/build/termux_step_setup_variables.sh",
-        "sha256": "d991368371c6f88c69049eefed25e3db0f1afdda6df7e2a1de7af2579dbba45d",
-        "size": 11205
+        "sha256": "9f78c9ca9d2623c749f086b84b5580cb47bc7a4931c6ca6b25847d832ae5ed05",
+        "size": 11263
       },
       {
         "path": "scripts/build/termux_step_start_build.sh",
@@ -486,8 +500,8 @@
       },
       {
         "path": "scripts/build/termux_step_strip_elf_symbols.sh",
-        "sha256": "a22be6da27ce9f9323626d77124fb18fcc64117264b7570d0b81df6e6db1ebb7",
-        "size": 502
+        "sha256": "295cbf636477c41cbf13b20bb8b0064cadb5fd186d3e0eef83986f5513aacd97",
+        "size": 596
       },
       {
         "path": "scripts/build/toolchain/termux_setup_toolchain_23c.sh",
@@ -495,9 +509,9 @@
         "size": 9303
       },
       {
-        "path": "scripts/build/toolchain/termux_setup_toolchain_29.sh",
-        "sha256": "8463f0fde5453e8f2672308fe5ab3db24683d8d13ffb164df4101da8b88aaf61",
-        "size": 9757
+        "path": "scripts/build/toolchain/termux_setup_toolchain_30.sh",
+        "sha256": "99948d16fb40e368db6863c53df839afcbc220659cc127716a0b9d63ccf74c5c",
+        "size": 9814
       },
       {
         "path": "scripts/build/toolchain/termux_setup_toolchain_gnu.sh",
@@ -506,8 +520,8 @@
       },
       {
         "path": "scripts/buildorder.py",
-        "sha256": "6dc802a7167ad8d6f6eec0d74cf92f3ab3d4673b1531f0356f0712d689c3f498",
-        "size": 17488
+        "sha256": "f4f7b235841ad0b1fe2e72ff46f8ff4b085896250e100b291cb48237f4619983",
+        "size": 17812
       },
       {
         "path": "scripts/config.guess",
@@ -521,8 +535,8 @@
       },
       {
         "path": "scripts/properties.sh",
-        "sha256": "af3fc8006fa45814cbfb5c8f59e80fdf1c4a551fb1bd047b641a228fff892932",
-        "size": 92447
+        "sha256": "6e456b1cc3f19274dd801aca2e94a942b474a6e39b8b7c9ba193dd1436f31266",
+        "size": 92424
       },
       {
         "path": "scripts/utils/docker/docker.sh",
@@ -535,15 +549,15 @@
         "size": 3292
       }
     ],
-    "termux_build_framework_commit": "76ffc81c5802ca140d27080c8d4c431243e3e10e",
-    "termux_recipe_commit": "76ffc81c5802ca140d27080c8d4c431243e3e10e",
+    "termux_build_framework_commit": "772511968013904933c1a53856be80b8de3c66e7",
+    "termux_recipe_commit": "772511968013904933c1a53856be80b8de3c66e7",
     "termux_recipe_has_patch_references": false,
     "termux_recipe_path": "packages/exfatprogs/build.sh",
     "termux_recipe_repository": "https://github.com/termux/termux-packages",
-    "termux_recipe_sha256": "22fe42c9a2c001461b2ee874e0e7c02dd37d49968140365909c3deb14de28260"
+    "termux_recipe_sha256": "aa8ed82970bcf87ba48117450cbd2cf0fddf991ca1e442849a0797528eb67e40"
   },
   "system_image_executable": {
     "runpath": "/system/lib64",
-    "sha256": "06e018cc175e9702508b6a76e66486e28125fef434a0a5c0f7611f3cd3ad147e"
+    "sha256": "a1d7dc270bfeebc5759f06dd04098ea5c2473b96adc6fb72727f9ad26e4edf82"
   }
 }

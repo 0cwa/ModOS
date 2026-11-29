@@ -22,7 +22,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from typing import BinaryIO, Sequence
+from typing import BinaryIO, Callable, Sequence
 
 
 SCHEMA = 'modos-build-diagnostics-v1'
@@ -65,7 +65,7 @@ def normalized_path(value: str | Path) -> str:
 
 class BuildDiagnostics:
     def __init__(self, source_ota: str | Path, output_otas: Sequence[str | Path],
-                 msd_selected: bool = False):
+                 msd_selected: bool = False, output_verifier_started: Callable[[Path], None] | None = None):
         if not output_otas:
             raise ValueError('at least one output OTA is required')
         self.coverage = []
@@ -89,6 +89,7 @@ class BuildDiagnostics:
         self._msd_injection_failed = False
         self._msd_coverage_error = False
         self._active = None
+        self._output_verifier_started = output_verifier_started
         self._sepolicy_warning_operation = None
         self._line = 0
         self._buffer = bytearray()
@@ -198,6 +199,11 @@ class BuildDiagnostics:
                              'The helper reported verification of an unrequested OTA path.')
             else:
                 self._active['started'] += 1
+                if self._active['phase'] == 'output' and self._output_verifier_started is not None:
+                    try:
+                        self._output_verifier_started(Path(normalized_path(self._active['ota'])))
+                    except (ValueError, OSError) as error:
+                        self._record('error', 'output_binding_failed', str(error), entry=self._active)
             return
         if VERIFY_END.fullmatch(line):
             if self._active is not None:
@@ -310,6 +316,8 @@ def render_summary(report: dict) -> str:
         lines.append(f"| `{_markdown(entry['ota'])}` | {entry['phase']} | "
                      f"{entry['completed']} / {entry['started']} |")
     lines += ['', 'A completed log phase is a diagnostic marker, not cryptographic evidence.', '']
+    if 'microg_binding_error' in report:
+        lines += [f"**Companion report binding failed:** {_markdown(report['microg_binding_error'])}", '']
     msd = report['msd_policy_coverage']
     lines += ['### MSD policy log coverage', '',
               f"Selected: {'yes' if msd['selected'] else 'no'}. "
@@ -385,16 +393,25 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help='Require MSD injection and compiled-policy patch log coverage')
     parser.add_argument('--report', type=Path, required=True)
     parser.add_argument('--summary', type=Path)
+    parser.add_argument('--bind-microg-report', type=Path)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if not command:
         parser.error('a helper command is required after --')
     try:
-        diagnostics = BuildDiagnostics(args.source_ota, args.output_ota, msd_selected=args.msd_selected)
         destinations = [normalized_path(args.report)]
         if args.summary is not None:
             destinations.append(normalized_path(args.summary))
+        binding = None
+        if args.bind_microg_report is not None:
+            from ci.companion_continuity import VerifiedOutputBinding
+
+            report_path = Path(normalized_path(args.bind_microg_report))
+            destinations.append(str(report_path))
+            binding = VerifiedOutputBinding(report_path, [Path(normalized_path(path)) for path in args.output_ota])
+        diagnostics = BuildDiagnostics(args.source_ota, args.output_ota, msd_selected=args.msd_selected,
+                                       output_verifier_started=binding.verification_started if binding else None)
         if len(set(destinations)) != len(destinations) or set(destinations) & diagnostics._expected.keys():
             raise ValueError('diagnostic report paths must differ from each other and all OTAs')
     except ValueError as error:
@@ -404,6 +421,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     result = (128 - child_status if child_status < 0 else child_status) if child_status else 0
     if report['status'] == 'failed' and result == 0:
         result = 1
+    if result == 0 and binding is not None:
+        try:
+            patch_report, outputs = binding.bind()
+            write_file(binding.report, json.dumps(patch_report, indent=2, sort_keys=True) + '\n')
+            report['microg_verified_outputs'] = outputs
+        except (ValueError, OSError) as error:
+            print(f'Error: could not bind microG report to verified outputs: {error}', file=sys.stderr)
+            report['microg_binding_error'] = str(error)
+            report['status'] = 'failed'
+            result = 1
     try:
         write_file(args.report, json.dumps(report, indent=2, sort_keys=True) + '\n')
         if args.summary is not None:

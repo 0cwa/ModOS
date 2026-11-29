@@ -55,5 +55,5 @@ allowed_output_scopes = ['local-unpublished', 'published']
 
 [legal.permission_record]
 reference = 'GPL-2.0 corresponding source offer'
-source_url = 'https://github.com/exfatprogs/exfatprogs/tree/1.4.3'
+source_url = 'https://github.com/exfatprogs/exfatprogs/tree/1.4.5'
 granted_scopes = ['published']

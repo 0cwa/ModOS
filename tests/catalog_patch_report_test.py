@@ -68,7 +68,7 @@ def _extension_fixture(root: Path) -> Path:
 def _lock_fixture(root: Path, cache: Path) -> Path:
     source_locks = (
         REPOSITORY / 'locks/shizuku-v13.6.0.json',
-        REPOSITORY / 'locks/exfatprogs-termux-v1.4.3.json',
+        REPOSITORY / 'locks/exfatprogs-termux.json',
     )
     records = []
     for lock_path in source_locks:
