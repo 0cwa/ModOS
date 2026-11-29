@@ -84,31 +84,67 @@ function get() {
   echo -e "\`${filename}\` downloaded."
 }
 
-# Function to check and download the dependencies
+# Verify the provider digest before atomically promoting the staged archive.
+function fetch_ota_archive() (
+  local url="$1" ota="$2" temp_ota
+  local attempt curl_status transfer http_code bytes_received
+  local max_attempts=3
+
+  temp_ota="$(mktemp "${ota}.part.XXXXXX")" || {
+    echo "Error: unable to stage OTA download for ${ota}." >&2
+    return 1
+  }
+  trap 'rm -f -- "${temp_ota}"' EXIT
+
+  for ((attempt=1; attempt<=max_attempts; attempt++)); do
+    if transfer="$(curl --silent --show-error --fail --location \
+      --connect-timeout 30 --max-time 3600 --speed-limit 1024 --speed-time 60 \
+      --output "${temp_ota}" --write-out '%{http_code} %{size_download}' -- "${url}")"; then
+      verify_rom_ota_digest "${temp_ota}" || return 1
+      if ! mv -T -- "${temp_ota}" "${ota}"; then
+        echo "Error: unable to finalize OTA download at ${ota}." >&2
+        return 1
+      fi
+      return 0
+    else
+      curl_status=$?
+    fi
+
+    read -r http_code bytes_received <<<"${transfer}"
+    printf 'OTA download attempt %d/%d failed (curl %d, HTTP %s, %s bytes received).\n' \
+      "${attempt}" "${max_attempts}" "${curl_status}" "${http_code:-unknown}" \
+      "${bytes_received:-unknown}" >&2
+    # Retry connection, timeout, partial transfer and stream failures, plus
+    # transient HTTP responses. Certificate, local I/O and digest failures stop.
+    case "${curl_status}:${http_code}" in
+      5:*|6:*|7:*|18:*|28:*|52:*|55:*|56:*|92:*|22:408|22:429|22:500|22:502|22:503|22:504) ;;
+      *) return 1 ;;
+    esac
+    (( attempt < max_attempts )) || return 1
+    # Start the next transfer with an empty file even if curl never opens it.
+    : >"${temp_ota}" || return 1
+    echo 'Retrying the same OTA URL from the start.' >&2
+    sleep "$((attempt * 5))" || return 1
+  done
+)
+
+# Download the selected OTA or verify the cached copy.
 function download_ota() {
-  local ota temp_ota
+  local ota
 
   # Set the URLs if not set
   if [[ -z "${GRAPHENEOS[OTA_URL]}" || -z "${GRAPHENEOS[OTA_TARGET]}" ]]; then
     get_latest_version || return 1
   fi
   ota="${WORKDIR}/${GRAPHENEOS[OTA_TARGET]}.zip"
-  temp_ota="${ota}.part.${BASHPID}"
 
   # Download if not downloaded already
   if [ ! -f "${ota}" ]; then
     echo -e "Downloading OTA from: ${GRAPHENEOS[OTA_URL]}...\nPlease be patient while the download happens."
-    if ! curl -sLf "${GRAPHENEOS[OTA_URL]}" --output "${temp_ota}"; then
-      rm -f -- "${temp_ota}" || :
-      return 1
-    fi
-    if ! mv -- "${temp_ota}" "${ota}"; then
-      rm -f -- "${temp_ota}" || :
-      return 1
-    fi
+    fetch_ota_archive "${GRAPHENEOS[OTA_URL]}" "${ota}" || return 1
     echo -e "OTA downloaded to: \`${ota}\`\n"
   else
     echo -e "OTA is already downloaded in: \`${ota}\`\n"
+    verify_rom_ota_digest "${ota}"
   fi
-  verify_rom_ota_digest "${ota}"
 }
