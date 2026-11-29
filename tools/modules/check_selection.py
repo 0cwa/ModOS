@@ -108,7 +108,7 @@ def check_sources(root, data, sources):
                 raise ValueError(f'{module["key"]}: catalog manifest lacks its evidenced build/install minimum API')
 
     adapter_stage = function_body(setup, 'prepare_adapter_extension')
-    patch_body = function_body(setup, 'patch_ota')
+    patch_body = function_body(setup, 'patch_ota_with_source')
     if 'tools/modules/build_adapter_extension.py' not in adapter_stage or \
             'prepare_adapter_extension "${my_avbroot_setup}" || return 1' not in patch_body:
         raise ValueError('missing trusted adapter extension staging boundary')
