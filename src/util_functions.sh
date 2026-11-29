@@ -8,6 +8,7 @@ source src/declarations.sh
 _util_functions_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${_util_functions_source_dir}/config_schema.sh"
 source "${_util_functions_source_dir}/source_care_map_policy.sh"
+source "${_util_functions_source_dir}/source_ota.sh"
 unset _util_functions_source_dir
 source src/exchange.sh
 source src/fetcher.sh
@@ -514,6 +515,13 @@ function prepare_exfatprogs_fsck_module() {
   export PIXENEOS_EXFATPROGS_PACKAGE_PATH="${expected_package}"
 }
 
+function locked_catalog_requested() {
+  [[ "${ADDITIONALS[MICROG]}" == 'true' ||
+    "${ADDITIONALS[SHIZUKU]}" == 'true' ||
+    "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
+    "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]]
+}
+
 # Resolve and acquire locked catalog inputs before exposing them to the
 # patch command. Artifact URLs and versions belong exclusively to the lock.
 function prepare_locked_catalog_modules() {
@@ -770,15 +778,23 @@ function patch_ota() {
     resolve_rom_profile || return 1
   fi
 
+  local source_ota="${WORKDIR}/${GRAPHENEOS[OTA_TARGET]}.zip"
+  if [[ "${ROM_FAMILY}" == 'grapheneos' ]] && locked_catalog_requested; then
+    patch_authenticated_grapheneos_source "${source_ota}"
+  else
+    patch_ota_with_source "${source_ota}" "${WORKDIR}/extracted/avb_pkmd.bin" \
+      "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
+  fi
+}
+
+function patch_ota_with_source() {
   if [[ "${INTERACTIVE_MODE}" != 'true' ]]; then
-    base64_decode
+    base64_decode || return 1
   fi
 
   # Set the paths
-  local ota_zip="${WORKDIR}/${GRAPHENEOS[OTA_TARGET]}"
+  local source_ota="${1}" source_avb_key="${2}" source_ota_cert="${3}" source_digest="${4:-}"
   local pkmd="${KEYS[PKMD]}"
-  local grapheneos_pkmd="${WORKDIR}/extracted/avb_pkmd.bin"
-  local grapheneos_otacert="${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
   local magisk_path="${WORKDIR}/modules/magisk.apk"
   local my_avbroot_setup="${WORKDIR}/tools/my-avbroot-setup"
   local -a locked_module_args=()
@@ -792,16 +808,13 @@ function patch_ota() {
   # helper extension. Locked artifacts are resolved and verified before OTA
   # contents are unpacked.
   prepare_adapter_extension "${my_avbroot_setup}" || return 1
-  if [[ "${ADDITIONALS[MICROG]}" == 'true' ||
-    "${ADDITIONALS[SHIZUKU]}" == 'true' ||
-    "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
-    "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]]; then
+  if locked_catalog_requested; then
     prepare_locked_catalog_modules locked_module_args "${my_avbroot_setup}" || return 1
   fi
 
-  # Extract the official public keys and certificates if not found.
-  # An extraction failure must terminate the patch request.
-  if [[ ! -e "${grapheneos_pkmd}" || ! -e "${grapheneos_otacert}" ]]; then
+  # Builds without a preauthenticated source retain the existing extraction path.
+  if [[ -z "${source_digest}" ]] &&
+    [[ ! -e "${source_avb_key}" || ! -e "${source_ota_cert}" ]]; then
     echo "Extracting official keys..."
     extract_official_keys || return 1
   fi
@@ -812,8 +825,8 @@ function patch_ota() {
   # source care-map exception is requested. The helper subsequently performs
   # full OTA signature and payload/AVB verification with that certificate.
   source_care_map_require_lineageos_pdx235_publisher \
-    "${ROM_FAMILY}" "${DEVICE_NAME:-}" "${ota_zip}.zip" \
-    "${grapheneos_otacert}" || return 1
+    "${ROM_FAMILY}" "${DEVICE_NAME:-}" "${source_ota}" \
+    "${source_ota_cert}" || return 1
 
   # Do not take the historical "output already exists" success path for this
   # affected device: it skips both helper cryptographic and care-map postflight.
@@ -857,12 +870,12 @@ function patch_ota() {
     fi
 
     # OTA input and output
-    args+=("--input" "${ota_zip}.zip")
+    args+=("--input" "${source_ota}")
     args+=("--output" "${OUTPUTS[PATCHED_OTA]}")
 
-    # GrapheneOS public key metadata and certificate
-    args+=("--verify-public-key-avb" "${grapheneos_pkmd}")
-    args+=("--verify-cert-ota" "${grapheneos_otacert}")
+    # The helper retains its own source and output verification.
+    args+=("--verify-public-key-avb" "${source_avb_key}")
+    args+=("--verify-cert-ota" "${source_ota_cert}")
 
     # Never enable the exception just because this is LineageOS/pdx235.
     # The October 9 source publisher and filesystem fingerprints have been
@@ -876,8 +889,8 @@ function patch_ota() {
       if active_avbroot_version="$(run_executable_tool avbroot --version)" &&
         source_care_map_exception_allowed \
           "${ROM_FAMILY}" "${DEVICE_NAME}" "${GRAPHENEOS[OTA_TARGET]}" \
-          "${ota_zip}.zip" "${active_avbroot_version}" \
-          "${grapheneos_otacert}"; then
+          "${source_ota}" "${active_avbroot_version}" \
+          "${source_ota_cert}"; then
         args+=("--allow-source-care-map-mismatch")
       fi
     fi
@@ -891,7 +904,7 @@ function patch_ota() {
     args+=("--pass-avb-env-var" "PASSPHRASE_AVB")
     args+=("--pass-ota-env-var" "PASSPHRASE_OTA")
 
-    rm -rf -- "${WORKDIR}/extracted/extracts/"
+    rm -rf -- "${WORKDIR}/extracted/extracts/" || return 1
 
     # Modules and their signatures
     if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == 'true' ]] &&
@@ -930,7 +943,7 @@ function patch_ota() {
     # Add debug module if unauthorized ADB is enabled
     if [[ "${ADDITIONALS[DEBUG]}" == 'true' ]]; then
         echo -e "Unauthorized ADB is enabled. Setting up debug module...\n"
-        setup_debug_module
+        setup_debug_module || return 1
         args+=("--module-debug" "${WORKDIR}/modules/dummy.zip")
         args+=("--module-debug-sig" "${WORKDIR}/modules/dummy.zip.sig")
     else
@@ -991,9 +1004,12 @@ function patch_ota() {
         --)
     fi
     local helper_scratch helper_status=0
+    if [[ -n "${source_digest}" ]]; then
+      require_source_ota_digest "${source_ota}" "${source_digest}" || return 1
+    fi
     helper_scratch="$(mktemp -d "$(realpath -- "${WORKDIR}")/helper-scratch.XXXXXX")" || return 1
     TMPDIR="${helper_scratch}" PYTHONDONTWRITEBYTECODE=1 run_patch_helper_with_diagnostics \
-      "${ota_zip}.zip" "${helper_command[@]}" --release-url "${release_url}" \
+      "${source_ota}" "${helper_command[@]}" --release-url "${release_url}" \
       "${args[@]}" || helper_status=$?
     # Python owns cleanup of its nested temporary directories. Remove only an
     # empty parent; preserve debugging contents for the normal WORKDIR lifecycle.

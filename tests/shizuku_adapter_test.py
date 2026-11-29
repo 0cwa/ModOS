@@ -38,10 +38,15 @@ class FakeSystemFs:
         self.tree = root
         shell_path = PurePosixPath("/system/bin/sh")
         self.contexts = [
+            (re.compile(r"/system(/.*)?"), "u:object_r:system_file:s0"),
             (re.compile(r"/system/bin/sh"), "u:object_r:shell_exec:s0")
         ]
         self.info = SimpleNamespace(
-            entries=[SimpleNamespace(path=shell_path, file_type="RegularFile")]
+            entries=[SimpleNamespace(
+                path=shell_path,
+                file_type="RegularFile",
+                xattrs={"security.selinux": "u:object_r:shell_exec:s0\\0"},
+            )]
         )
         shell = root / "system/bin/sh"
         shell.parent.mkdir(parents=True)
@@ -49,8 +54,9 @@ class FakeSystemFs:
 
 
 class FakeProductFs:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(self, error: Exception | None = None, *, existing: tuple[str, ...] = ()) -> None:
         self.error = error
+        self.info = SimpleNamespace(entries=[SimpleNamespace(path=PurePosixPath(path)) for path in existing])
         self.requests = []
 
     def install(self, requests, *, label_mountpoint: str):
@@ -100,15 +106,17 @@ class ShizukuAdapterTest(unittest.TestCase):
     def test_rootless_shell_path_and_label_are_required(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             system = FakeSystemFs(Path(temporary))
-            system.contexts = []
-            with self.assertRaisesRegex(shizuku.ShizukuModuleError, "shell_exec"):
-                shizuku.inject_payload(
-                    "lineageos",
-                    "rootless",
-                    Path("unused.apk"),
-                    {"product": FakeProductFs(), "system": system},
-                    object,
-                )
+            for xattrs in ({}, {"security.selinux": "u:object_r:system_file:s0\\0"}):
+                with self.subTest(xattrs=xattrs):
+                    system.info.entries[0].xattrs = xattrs
+                    with self.assertRaisesRegex(shizuku.ShizukuModuleError, "shell_exec"):
+                        shizuku.inject_payload(
+                            "lineageos",
+                            "rootless",
+                            Path("unused.apk"),
+                            {"product": FakeProductFs(), "system": system},
+                            object,
+                        )
 
     def test_product_file_context_failure_is_not_ignored(self) -> None:
         product = FakeProductFs(ValueError("missing product context"))
@@ -191,6 +199,19 @@ class ShizukuAdapterTest(unittest.TestCase):
                     )
                 else:
                     self.assertFalse(any(path.startswith(("/etc/", "/bin/")) for path in files))
+
+    def test_preserves_existing_shared_product_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            product = FakeProductFs(existing=("/app", "/etc/init", "/bin", "/app/Shizuku"))
+            with patch.object(shizuku, "_read_payload", return_value=(b"apk", {
+                "arm64-v8a": {name: b"elf" for name in shizuku.APK_NATIVE_LIBRARIES}
+            })):
+                paths = shizuku.inject_payload(
+                    "grapheneos", "rootless", Path("manager.apk"),
+                    {"product": product, "system": FakeSystemFs(Path(temporary))}, InstallRequest,
+                )
+        self.assertTrue({"/app", "/etc/init", "/bin"}.isdisjoint(paths))
+        self.assertTrue({"/app/Shizuku", "/etc/sysconfig", "/bin/shizuku"}.issubset(paths))
 
     def _run_launcher(self, runtime_abi: str, *, missing_library: bool = False):
         """Execute the generated script with only Android's paths substituted.

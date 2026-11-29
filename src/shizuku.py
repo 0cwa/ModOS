@@ -201,20 +201,16 @@ def inject_payload(
                 "rootless Shizuku requires the system image to verify shell startup"
             )
         shell_path = PurePosixPath("/system/bin/sh")
-        shell_labels = [
-            label
-            for pattern, label in system.contexts
-            if pattern.fullmatch(str(shell_path))
-        ]
         shell_entries = [
             entry for entry in system.info.entries if entry.path == shell_path
         ]
         shell_tree_path = system.tree / shell_path.relative_to("/")
+        # AFSR reports the inode's SELinux xattr with an escaped NUL. This is
+        # the label init sees, even when a broad file_contexts rule comes first.
         if (
-            not shell_labels
-            or shell_labels[0] != "u:object_r:shell_exec:s0"
-            or len(shell_entries) != 1
+            len(shell_entries) != 1
             or shell_entries[0].file_type != "RegularFile"
+            or shell_entries[0].xattrs.get("security.selinux") != "u:object_r:shell_exec:s0\\0"
             or not shell_tree_path.is_file()
             or shell_tree_path.is_symlink()
         ):
@@ -225,12 +221,19 @@ def inject_payload(
 
     apk_bytes, native_libraries = _read_payload(apk_path, verified_bytes=verified_bytes)
     product = ext_fs["product"]
+    existing_paths = {entry.path for entry in product.info.entries}
     requests: list[Any] = []
 
     def directory(path: str) -> None:
         requests.append(install_request(path, "Directory", 0o755, 0, 0))
 
-    directory("/app")
+    def parent_directory(path: str) -> None:
+        # The helper validates existing parents against the unpacked tree.
+        # Preserve the stock permissions and labels of shared directories.
+        if PurePosixPath(path) not in existing_paths:
+            directory(path)
+
+    parent_directory("/app")
     directory("/app/Shizuku")
     requests.append(
         install_request(
@@ -256,13 +259,13 @@ def inject_payload(
             )
 
     if root_mode == "rootless":
-        directory("/etc/init")
+        parent_directory("/etc/init")
         requests.append(
             install_request(
                 "/etc/init/shizuku.rc", "RegularFile", 0o644, 0, 0, _rootless_init_rc()
             )
         )
-        directory("/etc/sysconfig")
+        parent_directory("/etc/sysconfig")
         requests.append(
             install_request(
                 "/etc/sysconfig/modos-shizuku.xml",
@@ -273,7 +276,7 @@ def inject_payload(
                 _rootless_component_overrides(),
             )
         )
-        directory("/bin")
+        parent_directory("/bin")
         requests.append(
             install_request(
                 "/bin/shizuku",

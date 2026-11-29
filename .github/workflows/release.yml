@@ -46,10 +46,10 @@ on:
         type: boolean
         default: false
       shizuku:
-        description: Include Shizuku with automatic shell startup without debugging
+        description: Include Shizuku on a device with reviewed GrapheneOS source pins
         required: false
         type: boolean
-        default: true
+        default: false
       magisk-preinit-device:
         required: false
         type: string
@@ -93,7 +93,7 @@ on:
   workflow_dispatch:
     inputs:
       device-id:
-        description: Device code name
+        description: Device code name (only shiba currently supports Shizuku)
         required: true
         default: "shiba"
       root:
@@ -142,7 +142,7 @@ on:
         type: boolean
         default: false
       shizuku:
-        description: Include Shizuku with automatic shell startup without debugging
+        description: Include Shizuku with automatic shell startup (shiba only)
         required: false
         type: boolean
         default: true
@@ -235,8 +235,11 @@ jobs:
           DEVICE_NAME: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.device_id || inputs.device-id }}
           ROM_FAMILY: grapheneos
           GRAPHENEOS_UPDATE_CHANNEL: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.update_channel || inputs.update-channel || 'stable' }}
+          ADDITIONALS_SHIZUKU: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.shizuku == 'true' || (github.event_name != 'schedule' && inputs.shizuku) }}
         run: |
-          source src/fetcher.sh
+          set -euo pipefail
+          source src/util_functions.sh
+          validate_grapheneos_catalog_source
           get_latest_version
           echo "GRAPHENEOS_VERSION=${VERSION[GRAPHENEOS]}" >> "${GITHUB_ENV}"
           echo "magisk_version=${VERSION[MAGISK]}" >> "${GITHUB_OUTPUT}"

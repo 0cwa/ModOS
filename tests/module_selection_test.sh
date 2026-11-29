@@ -58,6 +58,13 @@ verify_checked_in_locked_input() {
   [[ "${LOCKED_INPUTS_VALID}" == "true" ]]
 }
 
+# Catalog routing fixtures supply an SDK directly. The authenticated GrapheneOS
+# boundary, including the source passed to the helper, is exercised separately.
+patch_authenticated_grapheneos_source() {
+  patch_ota_with_source "${1}" "${WORKDIR}/extracted/avb_pkmd.bin" \
+    "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
+}
+
 # Capture extension routing here; the dedicated builder tests exercise the
 # real clean-commit staging boundary separately.
 prepare_adapter_extension() {

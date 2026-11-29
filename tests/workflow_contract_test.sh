@@ -542,7 +542,8 @@ test_release_triggers() {
   assert_dispatch_default "${RELEASE}" oemunlockonboot true
   assert_dispatch_default "${RELEASE}" disable-system-updater false
   assert_dispatch_default "${RELEASE}" shizuku true
-  assert_dispatch_default "${RELEASE}" shizuku true workflow_call
+  assert_dispatch_default "${RELEASE}" shizuku false workflow_call
+  assert_dispatch_default "${RELEASE}" device-id shiba
   assert_dispatch_default "${RELEASE}" boot-animation true
   assert_dispatch_default "${RELEASE}" boot-animation true workflow_call
   assert_dispatch_default "${RELEASE}" compatible-sepolicy-patching false
@@ -641,7 +642,7 @@ test_microg_lineage_forwarding() {
 test_shizuku_manual_selection_and_ci() {
   local multi="${WORKFLOW_DIR}/multi-release.yml"
 
-  assert_workflow_input_contract "${multi}" shizuku boolean true
+  assert_workflow_input_contract "${multi}" shizuku boolean false
   assert_contains "${multi}" \
     'shizuku:[[:space:]]*\$\{\{ inputs\.shizuku \}\}' \
     "multi-device builds must forward their explicit Shizuku selection"

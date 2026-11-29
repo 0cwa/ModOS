@@ -164,6 +164,7 @@ jobs:
           bash tests/pdx235_existing_build_preflight_test.sh
           python3 tests/lineage_workflow_routing_test.py
           bash tests/provider_acquisition_test.sh
+          bash tests/grapheneos_source_ota_test.sh
           bash tests/executable_tool_lock_test.sh
           bash tests/executable_tool_bootstrap_test.sh
           bash tests/executable_tool_routing_test.sh
