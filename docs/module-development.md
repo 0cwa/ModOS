@@ -30,7 +30,7 @@ The current delivery routes are distinct:
   24 minimums are build/install evidence: Shizuku's comes from the locked
   [v13.6.0 source tag's `minSdk`](https://github.com/RikkaApps/Shizuku/blob/v13.6.0/build.gradle),
   and exfatprogs' from the locked executable's Android ELF note recorded in
-  [`locks/exfatprogs-termux-v1.4.3-provenance.json`](../locks/exfatprogs-termux-v1.4.3-provenance.json).
+  [`locks/exfatprogs-termux-provenance.json`](../locks/exfatprogs-termux-provenance.json).
   Device startup, filesystem behavior, and OTA persistence remain separate
   acceptance checks and stay marked experimental.
 - Boot animation, updater removal, the Companion signer patch, and fsck policy use explicitly registered

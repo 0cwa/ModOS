@@ -23,7 +23,7 @@ cp -- "${EXFAT_TEST_ASSET}" "${dir}/${name}"
 SH
 chmod +x "${tmp}/bin/gh"
 export PATH="${tmp}/bin:${PATH}" EXFAT_TEST_ASSET="${tmp}/source.tar.gz"
-name='exfatprogs-1.4.3-corresponding-source-test.tar.gz'
+name='exfatprogs-1.4.5-corresponding-source-test.tar.gz'
 digest="$(sha256sum "${tmp}/source.tar.gz" | awk '{print $1}')"
 
 bash src/ci/verify_release_asset.sh test-tag "${name}" "${digest}"

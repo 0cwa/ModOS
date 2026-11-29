@@ -69,7 +69,7 @@ on:
         type: boolean
         default: false
       exfatprogs-fsck:
-        description: Replace fsck.exfat with the locked Termux exfatprogs 1.4.3 binary (LineageOS pdx235 only)
+        description: Replace fsck.exfat with the locked Termux exfatprogs 1.4.5 binary (LineageOS pdx235 only)
         required: false
         type: boolean
         default: false

@@ -367,7 +367,7 @@ function module_selection_fingerprint() {
     if [[ "${OUTPUT_SCOPE}" == published ]]; then
       require_verified_exfat_source_bundle || return 1
     fi
-    exfatprogs_fsck_lock_digest="$(_locked_input_digest locks/exfatprogs-termux-v1.4.3.json)" || {
+    exfatprogs_fsck_lock_digest="$(_locked_input_digest locks/exfatprogs-termux.json)" || {
       echo "Error: the exfatprogs package lock is not clean and checked in." >&2
       return 1
     }
@@ -375,11 +375,11 @@ function module_selection_fingerprint() {
       echo "Error: the exfatprogs adapter is not clean and checked in." >&2
       return 1
     }
-    exfatprogs_fsck_provenance_digest="$(_locked_input_digest locks/exfatprogs-termux-v1.4.3-provenance.json)" || {
+    exfatprogs_fsck_provenance_digest="$(_locked_input_digest locks/exfatprogs-termux-provenance.json)" || {
       echo "Error: the exfatprogs source provenance is not clean and checked in." >&2
       return 1
     }
-    exfatprogs_fsck_payload_digest='06e018cc175e9702508b6a76e66486e28125fef434a0a5c0f7611f3cd3ad147e'
+    exfatprogs_fsck_payload_digest="$(python3 src/exfatprogs_fsck.py system-binary-sha256)" || return 1
   fi
 
   if [[ "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ]]; then

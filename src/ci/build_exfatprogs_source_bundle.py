@@ -8,7 +8,7 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import sys
 import tarfile
 import tempfile
@@ -17,10 +17,11 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from exfatprogs_source_bundle import NOTICE_TEXT, validate_bundle_bytes
-LOCK = ROOT / "locks/exfatprogs-termux-v1.4.3.json"
-PROVENANCE = ROOT / "locks/exfatprogs-termux-v1.4.3-provenance.json"
-LOCK_COPY = ROOT / "locks/exfatprogs-termux-v1.4.3.json"
+from exfatprogs_source_bundle import (
+    BUNDLED_LOCK, BUNDLED_PROVENANCE, LOCK_PATH, NOTICE_TEXT, PROVENANCE_PATH,
+    SOURCE_MEMBER, copying_from_source, framework_members, source_bundle_name,
+    validate_bundle_bytes,
+)
 ADAPTER = ROOT / "src/exfatprogs_fsck.py"
 FRAMEWORK_ROOT = "termux-packages-"
 MAX_TOTAL = 12_000_000
@@ -76,27 +77,22 @@ def _archive_entries(files: dict[str, bytes]) -> bytes:
     return raw.getvalue()
 
 
-def _framework_members(artifact: dict) -> list[dict]:
-    provenance = json.loads(PROVENANCE.read_text())
-    offer = provenance.get("source_offer")
-    if not isinstance(offer, dict) or (
-        offer.get("termux_build_framework_commit") != artifact.get("version")
-        or offer.get("termux_build_framework_archive_size") != artifact.get("size")
-        or offer.get("termux_build_framework_archive_sha256") != artifact.get("sha256")
-    ):
-        raise ValueError("Termux framework provenance differs from the artifact lock")
-    members = offer.get("termux_build_framework_closure_members")
-    if not isinstance(members, list) or len(members) != offer.get("termux_build_framework_closure_file_count"):
-        raise ValueError("Termux framework closure provenance is incomplete")
-    return members
-
-
 def _extract_framework(framework: bytes, artifact: dict) -> dict[str, bytes]:
     prefix = f"{FRAMEWORK_ROOT}{artifact['version']}/"
     with tarfile.open(fileobj=io.BytesIO(framework), mode="r:gz") as archive:
-        members = {member.name: member for member in archive.getmembers()}
+        entries = archive.getmembers()
+        members = {member.name: member for member in entries}
+        closure = framework_members()
+        if len(members) != len(entries):
+            raise ValueError("Termux framework archive contains duplicate members")
+        for subtree in ("packages/exfatprogs/", "scripts/build/"):
+            actual = {entry.name for entry in entries
+                      if entry.name.startswith(prefix + subtree) and not entry.isdir()}
+            reviewed = {prefix + item["path"] for item in closure if item["path"].startswith(subtree)}
+            if actual != reviewed:
+                raise ValueError(f"Termux closure omits or adds members beneath {subtree}")
         result = {}
-        for item in _framework_members(artifact):
+        for item in closure:
             archive_path = prefix + item["path"]
             member = members.get(archive_path)
             if member is None or not member.isfile() or member.size != item["size"]:
@@ -112,7 +108,7 @@ def _extract_framework(framework: bytes, artifact: dict) -> dict[str, bytes]:
 
 
 def build_bundle(source: bytes, recipe: bytes, framework: bytes) -> tuple[str, bytes]:
-    lock = json.loads(LOCK.read_text())
+    lock = json.loads(LOCK_PATH.read_text())
     artifacts = lock["modules"][0]["artifacts"]
     source_item = next(a for a in artifacts if a["id"] == "exfatprogs-source")
     recipe_item = next(a for a in artifacts if a["id"] == "termux-exfatprogs-recipe")
@@ -121,13 +117,18 @@ def build_bundle(source: bytes, recipe: bytes, framework: bytes) -> tuple[str, b
     verify_bytes(recipe_item, recipe)
     verify_bytes(framework_item, framework)
     framework_files = _extract_framework(framework, framework_item)
+    recipe_lines = recipe.decode("utf-8").splitlines()
+    if (framework_files["termux-build/packages/exfatprogs/build.sh"] != recipe or
+            f'TERMUX_PKG_VERSION="{source_item["version"]}"' not in recipe_lines or
+            f'TERMUX_PKG_SHA256={source_item["sha256"]}' not in recipe_lines):
+        raise ValueError("locked Termux recipe does not identify the bundled upstream source")
     files = {
-        "source/exfatprogs-1.4.3.tar.gz": source,
+        SOURCE_MEMBER: source,
         "build/termux-packages-exfatprogs-build.sh": recipe,
         "modos/src/exfatprogs_fsck.py": ADAPTER.read_bytes(),
-        "provenance/exfatprogs-termux-v1.4.3.lock.json": LOCK_COPY.read_bytes(),
-        "provenance/exfatprogs-termux-v1.4.3.json": PROVENANCE.read_bytes(),
-        "LICENSES/exfatprogs-COPYING": _extract_copying(source),
+        BUNDLED_LOCK: LOCK_PATH.read_bytes(),
+        BUNDLED_PROVENANCE: PROVENANCE_PATH.read_bytes(),
+        "LICENSES/exfatprogs-COPYING": copying_from_source(source),
         "LICENSES/ModOS-LICENSE": (ROOT / "LICENSE").read_bytes(),
         "LICENSES/Termux-Apache-2.0.txt": framework_files[
             "termux-build/packages/termux-licenses/LICENSES/Apache-2.0.txt"
@@ -137,20 +138,9 @@ def build_bundle(source: bytes, recipe: bytes, framework: bytes) -> tuple[str, b
     files.update(framework_files)
     payload = _archive_entries(files)
     digest = hashlib.sha256(payload).hexdigest()
-    name = f"exfatprogs-1.4.3-corresponding-source-{digest}.tar.gz"
+    name = source_bundle_name(digest)
     validate_bundle_bytes(payload, digest, name)
     return name, payload
-
-
-def _extract_copying(source: bytes) -> bytes:
-    with tarfile.open(fileobj=io.BytesIO(source), mode="r:gz") as tar:
-        matches = [m for m in tar.getmembers() if PurePosixPath(m.name).name == "COPYING" and m.isfile()]
-        if len(matches) != 1 or matches[0].size > 100_000:
-            raise ValueError("upstream source archive must contain one bounded COPYING file")
-        stream = tar.extractfile(matches[0])
-        if stream is None:
-            raise ValueError("could not read upstream COPYING file")
-        return stream.read()
 
 
 def main() -> int:
@@ -160,7 +150,7 @@ def main() -> int:
                         help="use a local copy that must still match the immutable framework lock")
     parser.add_argument("--check-deterministic", action="store_true")
     args = parser.parse_args()
-    lock = json.loads(LOCK.read_text())
+    lock = json.loads(LOCK_PATH.read_text())
     artifacts = lock["modules"][0]["artifacts"]
     source_item = next(a for a in artifacts if a["id"] == "exfatprogs-source")
     recipe_item = next(a for a in artifacts if a["id"] == "termux-exfatprogs-recipe")

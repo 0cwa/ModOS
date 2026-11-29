@@ -22,13 +22,13 @@ TARGET_DEVICE = "pdx235"
 ALLOWED_OUTPUT_SCOPES = {"local-unpublished", "published"}
 TARGET_PATH = PurePosixPath("/system/bin/fsck.exfat")
 PACKAGE_NAME = "exfatprogs"
-PACKAGE_VERSION = "1.4.3"
+PACKAGE_VERSION = "1.4.5"
 PACKAGE_ARCH = "aarch64"
-PACKAGE_SHA256 = "b177a2254245170dac3dab200e972e8dc7ac06777713d033da8e1516e32685e9"
-PACKAGE_SIZE = 89540
+PACKAGE_SHA256 = "eeb9ed5f90371591490d90b4d369e33cd0c332ccab905538e53be100b5c73257"
+PACKAGE_SIZE = 93976
 PACKAGE_MEMBER = "./data/data/com.termux/files/usr/bin/fsck.exfat"
-PACKAGE_BINARY_SHA256 = "6d88dd967484e80a7d8c5b4930109b8f3d9f46118a45d2071f5aa446859a0b93"
-SYSTEM_BINARY_SHA256 = "06e018cc175e9702508b6a76e66486e28125fef434a0a5c0f7611f3cd3ad147e"
+PACKAGE_BINARY_SHA256 = "a651d9b9c51fb4b429f9fb00e5d4442f8e51c0a6286e3f3f30f96e5d1e095a82"
+SYSTEM_BINARY_SHA256 = "a1d7dc270bfeebc5759f06dd04098ea5c2473b96adc6fb72727f9ad26e4edf82"
 TERMUX_RUNPATH = "/data/data/com.termux/files/usr/lib"
 SYSTEM_RUNPATH = "/system/lib64"
 ANDROID_INTERPRETER = "/system/bin/linker64"
@@ -515,11 +515,18 @@ def _verify_package_command(package_path: Path) -> dict[str, Any]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["verify-package"])
-    parser.add_argument("package", type=Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("verify-package").add_argument("package", type=Path)
+    commands.add_parser("package-sha256")
+    commands.add_parser("system-binary-sha256")
     args = parser.parse_args()
     try:
-        print(json.dumps(_verify_package_command(args.package), sort_keys=True))
+        if args.command == "verify-package":
+            print(json.dumps(_verify_package_command(args.package), sort_keys=True))
+        elif args.command == "package-sha256":
+            print(PACKAGE_SHA256)
+        else:
+            print(SYSTEM_BINARY_SHA256)
     except ExfatFsckError as exc:
         parser.error(str(exc))
 else:

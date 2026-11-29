@@ -499,12 +499,13 @@ function prepare_exfatprogs_fsck_module() {
   if [[ "${OUTPUT_SCOPE:-}" == published ]]; then
     require_verified_exfat_source_bundle || return 1
   fi
-  if [[ ! -f locks/exfatprogs-termux-v1.4.3.json || -L locks/exfatprogs-termux-v1.4.3.json ||
+  if [[ ! -f locks/exfatprogs-termux.json || -L locks/exfatprogs-termux.json ||
     ! -f src/exfatprogs_fsck.py || -L src/exfatprogs_fsck.py ]]; then
     echo "Error: the exfatprogs lock or adapter path is missing or unsafe." >&2
     return 1
   fi
-  local package_sha256='b177a2254245170dac3dab200e972e8dc7ac06777713d033da8e1516e32685e9'
+  local package_sha256
+  package_sha256="$(python3 src/exfatprogs_fsck.py package-sha256)" || return 1
   local expected_package="${WORKDIR}/locked-artifacts/sha256/${package_sha256:0:2}/${package_sha256}"
   mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
   : >"${WORKDIR}/modules/exfatprogs-fsck.zip"
@@ -584,7 +585,7 @@ function prepare_locked_catalog_modules() {
     lock_paths+=("${lock}")
   fi
   if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]]; then
-    lock="${repository_root}/locks/exfatprogs-termux-v1.4.3.json"
+    lock="${repository_root}/locks/exfatprogs-termux.json"
     if [[ "${ROM_FAMILY}" != lineageos || "${DEVICE_NAME:-}" != pdx235 ]]; then
       echo "Error: exfatprogs fsck replacement is supported only for LineageOS pdx235." >&2
       return 1
@@ -650,7 +651,8 @@ function prepare_locked_catalog_modules() {
     fi
   done
   if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]]; then
-    local package_sha256='b177a2254245170dac3dab200e972e8dc7ac06777713d033da8e1516e32685e9'
+    local package_sha256
+    package_sha256="$(python3 src/exfatprogs_fsck.py package-sha256)" || return 1
     local package_path="${cache_path}/sha256/${package_sha256:0:2}/${package_sha256}"
     if ! python3 src/exfatprogs_fsck.py verify-package "${package_path}" >/dev/null; then
       echo "Error: locked exfatprogs package failed extraction or ELF validation." >&2
