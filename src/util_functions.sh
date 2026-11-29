@@ -1053,10 +1053,14 @@ function run_patch_helper_with_diagnostics() {
   if [[ "${ADDITIONALS[MSD]}" == true ]]; then
     diagnostic_args+=(--msd-selected)
   fi
+  if [[ "${ROM_FAMILY}" == lineageos && "${DEVICE_NAME:-}" == pdx235 && "${ADDITIONALS[MICROG]}" == true ]]; then
+    diagnostic_args+=(--bind-microg-report "${OUTPUTS[PATCHED_OTA]}.microg-patch-report.json")
+  fi
   mkdir -p -- "${report_dir}" || return 1
   # Keep the pinned helper and signed MSD archive intact. This consumer guard
   # reports source warnings separately and rejects the emulator fallback before
-  # postprocessing or publication; helper verification remains authoritative.
+  # postprocessing or publication. The pinned helper's successful verification
+  # and fresh patch report are required before binding the pdx235 output hashes.
   python src/build_diagnostics.py "${diagnostic_args[@]}" -- "$@"
 }
 

@@ -448,7 +448,7 @@ jobs:
               "source_ota_target": source_target,
               "modos_commit": build_commit,
           }
-          # The helper binds its report to both verified outputs before writing.
+          # The ModOS patch runner binds the helper report to both verified outputs.
           # A paired build shares the injected system and primary microG report.
           import os
           if rom_family == "lineageos" and device == "pdx235":
