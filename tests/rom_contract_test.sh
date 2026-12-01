@@ -528,6 +528,9 @@ test_shizuku_selection_follows_supported_rom_profiles() (
 
   load_contract
   set_selection_fixture
+  # Keep the Shizuku profile contract independent of pdx235's opt-in MSD
+  # policy toolchain identity, which has its own focused fingerprint test.
+  ADDITIONALS[MSD]="false"
   _locked_input_digest() {
     [[ "${1}" == "locks/shizuku-v13.6.0.json" ||
       "${1}" == "src/shizuku.py" ||
