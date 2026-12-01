@@ -390,6 +390,22 @@ jobs:
             rootless) echo 'ROM_FLAVOR=rootless' >> "${GITHUB_ENV}" ;;
             both) echo 'ROM_FLAVOR=both' >> "${GITHUB_ENV}" ;;
           esac
+          if [[ "${ADDITIONALS_MSD}" == true && "${ROM_FAMILY}" == lineageos &&
+            "${DEVICE_NAME}" == pdx235 && "${RESOLVED_ROOT_MODE}" == both &&
+            "${RELEASE_TYPE}" == build-only && "${OUTPUT_SCOPE}" == local-unpublished ]]; then
+            diagnostics_dir="${RUNNER_TEMP}/modos-build-diagnostics"
+            mkdir -p -- "${diagnostics_dir}"
+            python3 src/ci/qualify_pdx235_msd_output_policy.py \
+              --workdir "${WORKDIR}" \
+              --diagnostics "${diagnostics_dir}/build-diagnostics.json" \
+              --rootless "${OUTPUTS[PATCHED_OTA_ROOTLESS]}" \
+              --magisk "${OUTPUTS[PATCHED_OTA_MAGISK]}" \
+              --build-commit "$(git rev-parse --verify HEAD)" \
+              --rootless-selection "${MODULE_SELECTION_FINGERPRINT_ROOTLESS}" \
+              --magisk-selection "${MODULE_SELECTION_FINGERPRINT_MAGISK}" \
+              --patcher-sha256 "${MODOS_MSD_POLICY_PATCHER_SHA256}" \
+              --output "${diagnostics_dir}/pdx235-msd-output-policy.json"
+          fi
 
       - name: Summarize source and output diagnostics
         if: always()

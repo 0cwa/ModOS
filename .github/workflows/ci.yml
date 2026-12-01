@@ -230,8 +230,8 @@ jobs:
       allow-unauthorized-adb: false
       microg: true
       bcr: true
-      # MSD v2.6's physical-device HAL mapping is not yet qualified on pdx235.
-      msd: false
+      # Exercise the reviewed QTI ODM policy route together with exFAT policy.
+      msd: true
       exfatprogs-fsck: true
       fsck-sysfs-sepolicy: true
       disable-system-updater: true
