@@ -17,7 +17,7 @@
   },
   "patch": {
     "path": "src/msd_policy/msd-gadget-domain.patch",
-    "sha256": "700458aa5b5f6f675f694cc3542e0580662999512b4a16f7532be6c5f1e71519",
+    "sha256": "038a92af03134e138f3b2c39faee0b6a64900e2a2eea292eedfdbbbecf7ae7c9",
     "operation": "Allow the exact Qualcomm gadget domain vendor_hal_usb_qti while rejecting all other non-stock gadget domains; remove the su fallback."
   },
   "build": {

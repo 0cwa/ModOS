@@ -110,7 +110,12 @@ def _module_class() -> type[Any]:
                     raise Pdx235MsdError(
                         f"compiled SELinux policy is not a regular file: {policy}"
                     )
-                # This log line is consumed by the fail-closed MSD diagnostics.
+            # The inherited injection logs the start marker expected by the
+            # build diagnostics and installs the signed runtime. Empty policies
+            # and compatible=False suppress its compiled and CIL patching.
+            super().inject(boot_fs, ext_fs, (), compatible_sepolicy=False)
+
+            for policy in policies:
                 logger.info("Adding MSD SELinux rules: %s", policy)
                 linux_run(
                     [
@@ -126,10 +131,6 @@ def _module_class() -> type[Any]:
                     inputs=[patcher, policy],
                     outputs=[policy],
                 )
-
-            # Keep MSD's signed APK, runtime files, seapp contexts and init
-            # service, while explicitly skipping its incompatible policy tool.
-            super().inject(boot_fs, ext_fs, (), compatible_sepolicy=False)
 
     return Pdx235MSDModule
 

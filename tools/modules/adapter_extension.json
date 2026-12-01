@@ -81,7 +81,7 @@
       "kind": "legacy-cli",
       "source_path": "src/msd_pdx235.py",
       "source": "adapters/msd_pdx235.py",
-      "sha256": "76fbf343a4cbf2b9f01a9fde06de3f0cb06592aa48761baee1dea82afea45a5a",
+      "sha256": "3eb68a164016422d01c8f07a57a040805b02f91b3f16a411639de38829a79262",
       "target": "_module_class",
       "verification_schemes": [
         "ssh-signature"

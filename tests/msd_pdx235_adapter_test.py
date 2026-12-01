@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import logging
 import os
 import argparse
 from pathlib import Path
@@ -76,6 +77,7 @@ class MSDAdapterTest(unittest.TestCase):
                 return "requirements"
 
             def inject(self, *args, **kwargs):
+                logging.getLogger("helper.msd").info("Injecting MSD: signed.zip")
                 base_calls.append((*args, kwargs))
 
         modules = types.ModuleType("lib.modules")
@@ -107,7 +109,7 @@ class MSDAdapterTest(unittest.TestCase):
             path.write_bytes(b"compiled policy fixture")
         return [*policy_paths, odm_policy], {"odm": types.SimpleNamespace(tree=odm_tree)}
 
-    def test_patches_every_collected_policy_then_inherits_signed_injection(self) -> None:
+    def test_inherits_signed_injection_then_logs_each_compiled_patch(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             policies, ext_fs = self._inputs(root)
@@ -122,11 +124,16 @@ class MSDAdapterTest(unittest.TestCase):
                 "MODOS_MSD_POLICY_PATCHER_SHA256": digest,
             }
             boot_fs = {"vendor_boot": object()}
-            with patch.dict(os.environ, env, clear=False):
+            with patch.dict(os.environ, env, clear=False), self.assertLogs(level="INFO") as logs:
                 self.module_type({"module_msd_pdx235": Path("signed.zip")}).inject(
                     boot_fs, ext_fs, policies, compatible_sepolicy=True
                 )
 
+            self.assertEqual(
+                [record.getMessage() for record in logs.records],
+                ["Injecting MSD: signed.zip"]
+                + [f"Adding MSD SELinux rules: {policy}" for policy in policies],
+            )
             self.assertEqual(len(self.calls), len(policies))
             for (command, kwargs), policy in zip(self.calls, policies, strict=True):
                 self.assertEqual(command[1:2], ["sepatch"])

@@ -79,8 +79,8 @@ def build(
         raise BuildError("MSD Cargo.lock differs from the reviewed v2.6 lock")
     source_hash = sha256(policy_source)
     if source_hash == provenance["source"]["sha256_before_patch"]:
-        run(["git", "-C", str(source), "apply", "--check", str(PATCH)])
-        run(["git", "-C", str(source), "apply", str(PATCH)])
+        run(["git", "-C", str(source), "apply", "--unidiff-zero", "--check", str(PATCH)])
+        run(["git", "-C", str(source), "apply", "--unidiff-zero", str(PATCH)])
         source_hash = sha256(policy_source)
     if source_hash != provenance["source"]["sha256_after_patch"]:
         raise BuildError("MSD policy source is neither the pinned source nor reviewed patch")
