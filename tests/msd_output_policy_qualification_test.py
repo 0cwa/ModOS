@@ -1,8 +1,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,6 +71,16 @@ class OutputPolicyQualificationTest(unittest.TestCase):
         report_path.write_text(json.dumps(data))
         with self.assertRaises(QUALIFIER.QualificationError):
             QUALIFIER.validate_diagnostics(report_path)
+
+    def test_policy_query_failure_includes_tool_output(self):
+        failure = subprocess.CompletedProcess(
+            ["check-msd-policy"], 1, stdout="Invalid SELinux policy\n", stderr="Policy parser error\n"
+        )
+        with patch.object(QUALIFIER.subprocess, "run", return_value=failure):
+            with self.assertRaises(QUALIFIER.QualificationError) as error:
+                QUALIFIER.verify_msd_rules(self.root / "check-msd-policy", self.root / "precompiled_sepolicy")
+        self.assertIn("Invalid SELinux policy", str(error.exception))
+        self.assertIn("Policy parser error", str(error.exception))
 
 
 if __name__ == "__main__":

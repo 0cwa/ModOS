@@ -129,28 +129,14 @@ def extract_tree(workdir: Path, ota: Path, partition: str, target: Path) -> tupl
     return image, tree
 
 
-def verify_msd_rules(policy: Path) -> None:
-    for target, expected in (
-        ("vendor_hal_usb_qti", {"process": {"signal", "sigstop"}, "dir": {"search"}, "file": {"read"}}),
-        ("su", {"process": set(), "dir": set(), "file": set()}),
-    ):
-        for cls, required in expected.items():
-            output = subprocess.run(
-                ["sesearch", "--allow", "-s", "msd_daemon", "-t", target,
-                 "-ds", "-dt", "-c", cls, str(policy)],
-                check=True, text=True, capture_output=True,
-            ).stdout
-            permissions = {
-                word.strip("{};")
-                for line in output.splitlines()
-                if line.startswith(f"allow msd_daemon {target}:{cls} ")
-                for word in line.split()[3:]
-            }
-            if (target == "su" and permissions) or not required <= permissions:
-                raise QualificationError(f"MSD policy grants differ for {target}:{cls}")
+def verify_msd_rules(checker: Path, policy: Path) -> None:
+    result = subprocess.run([str(checker), str(policy)], env={}, text=True, capture_output=True)
+    if result.returncode:
+        detail = "\n".join(message.strip() for message in (result.stdout, result.stderr) if message.strip())
+        raise QualificationError(f"MSD policy checker failed (exit {result.returncode}): {detail}")
 
 
-def qualify_ota(workdir: Path, ota: Path, work: Path) -> dict:
+def qualify_ota(workdir: Path, checker: Path, ota: Path, work: Path) -> dict:
     checked_file(ota, "final OTA")
     work.mkdir()
     partition_data = {}
@@ -164,7 +150,7 @@ def qualify_ota(workdir: Path, ota: Path, work: Path) -> dict:
             if partition == "odm":
                 odm_policy = tree / "etc/selinux/precompiled_sepolicy"
                 checked_file(odm_policy, "ODM precompiled SELinux policy")
-                verify_msd_rules(odm_policy)
+                verify_msd_rules(checker, odm_policy)
                 policy_digest = sha256(odm_policy)
                 policy_size = odm_policy.stat().st_size
                 for _, _, suffix in SIDECARS:
@@ -194,21 +180,24 @@ def main() -> int:
     parser.add_argument("--rootless-selection", required=True)
     parser.add_argument("--magisk-selection", required=True)
     parser.add_argument("--patcher-sha256", required=True)
+    parser.add_argument("--policy-checker", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
         if not re.fullmatch(r"[0-9a-f]{64}", args.patcher_sha256):
             raise QualificationError("compiled MSD policy patcher SHA-256 is missing or invalid")
+        checked_file(args.policy_checker, "compiled MSD policy checker")
         diagnostics = validate_diagnostics(args.diagnostics)
         with tempfile.TemporaryDirectory(prefix="pdx235-msd-output-policy-") as temporary:
             root = Path(temporary)
             outputs = []
             for label, ota in (("rootless", args.rootless), ("magisk", args.magisk)):
-                outputs.append({"flavor": label, **qualify_ota(args.workdir, ota, root / label)})
+                outputs.append({"flavor": label, **qualify_ota(args.workdir, args.policy_checker, ota, root / label)})
         result = {
             "schema": "modos-pdx235-msd-output-policy-v1",
             "build_commit": args.build_commit,
             "compiled_msd_policy_patcher_sha256": args.patcher_sha256,
+            "compiled_msd_policy_checker_sha256": sha256(args.policy_checker),
             "selection_fingerprints": {"rootless": args.rootless_selection, "magisk": args.magisk_selection},
             "diagnostics_sha256": sha256(args.diagnostics),
             "diagnostics_status": diagnostics["status"],
@@ -218,7 +207,7 @@ def main() -> int:
             "limitations": [
                 "Matching hash pairs qualify the ODM policy for normal boot. This report does not observe an actual boot.",
                 "INIT_FORCE_DEBUGGABLE=true on an unlocked device can select userdebug policy and bypass the normal precompiled-policy route.",
-                "The rule check covers the direct MSD daemon process, directory, and file grants to the QTI gadget domain and su.",
+                "The rule check covers direct MSD daemon process, directory, file, and symlink grants to the QTI gadget domain and su.",
             ],
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)

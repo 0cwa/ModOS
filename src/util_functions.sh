@@ -405,9 +405,10 @@ function prepare_shizuku_module() {
   export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
 }
 
-# Build the pinned compiled-policy helper used by the exFAT and SELinux modules.
-function build_exfatprogs_policy_patcher() {
+# Build a tool against the repository's pinned compiled-policy library.
+function build_compiled_policy_tool() {
   local repository_root="${1}"
+  local binary="${2}"
   local project_root="${repository_root}/src/exfatprogs_sepolicy"
   local target_dir="${WORKDIR}/build/exfatprogs-sepolicy"
   local toolchain cargo_bin rustc_bin rustc_version rustc_version_number patcher_path libclang_path
@@ -416,7 +417,7 @@ function build_exfatprogs_policy_patcher() {
     ! -f "${project_root}/Cargo.lock" || -L "${project_root}/Cargo.lock" ||
     ! -f "${project_root}/PROVENANCE.json" || -L "${project_root}/PROVENANCE.json" ||
     ! -f "${project_root}/src/main.rs" || -L "${project_root}/src/main.rs" ]]; then
-    echo "Error: pinned exfatprogs SELinux patcher sources are missing or unsafe." >&2
+    echo "Error: pinned compiled-policy sources are missing or unsafe." >&2
     return 1
   fi
 
@@ -425,18 +426,18 @@ function build_exfatprogs_policy_patcher() {
   if command -v rustup >/dev/null 2>&1; then
     toolchain="$(rustup show active-toolchain 2>/dev/null | awk 'NR == 1 {print $1}')" || return 1
     if [[ -z "${toolchain}" ]]; then
-      echo "Error: rustup has no active Rust toolchain for the exfatprogs policy patcher." >&2
+      echo "Error: rustup has no active Rust toolchain for ${binary}." >&2
       return 1
     fi
     cargo_bin="$(rustup which cargo --toolchain "${toolchain}")" || return 1
     rustc_bin="$(rustup which rustc --toolchain "${toolchain}")" || return 1
   else
     cargo_bin="$(command -v cargo)" || {
-      echo "Error: cargo is required to build the exfatprogs SELinux patcher." >&2
+      echo "Error: cargo is required to build ${binary}." >&2
       return 1
     }
     rustc_bin="$(command -v rustc)" || {
-      echo "Error: rustc is required to build the exfatprogs SELinux patcher." >&2
+      echo "Error: rustc is required to build ${binary}." >&2
       return 1
     }
   fi
@@ -448,23 +449,28 @@ function build_exfatprogs_policy_patcher() {
   rustc_version_number="${rustc_version#rustc }"
   rustc_version_number="${rustc_version_number%% *}"
   if [[ "${rustc_version_number}" != '1.99.1' ]]; then
-    echo "Error: the exfatprogs policy patcher requires rustc 1.99.1; selected ${rustc_version_number:-unknown}." >&2
+    echo "Error: ${binary} requires rustc 1.99.1; selected ${rustc_version_number:-unknown}." >&2
     return 1
   fi
 
   if ! env RUSTC="${rustc_bin}" CARGO_TARGET_DIR="${target_dir}" \
     LIBCLANG_PATH="${libclang_path}" \
-    "${cargo_bin}" build --locked --release --manifest-path "${project_root}/Cargo.toml"; then
-    echo "Error: the pinned exfatprogs SELinux patcher could not be built." >&2
+    "${cargo_bin}" build --locked --release --manifest-path "${project_root}/Cargo.toml" \
+      --bin "${binary}" >&2; then
+    echo "Error: ${binary} could not be built." >&2
     return 1
   fi
 
-  patcher_path="${target_dir}/release/exfatprogs-sepolicy-patcher"
+  patcher_path="${target_dir}/release/${binary}"
   if [[ ! -f "${patcher_path}" || -L "${patcher_path}" || ! -x "${patcher_path}" ]]; then
-    echo "Error: the exfatprogs SELinux patcher build output is missing or unsafe." >&2
+    echo "Error: ${binary} build output is missing or unsafe." >&2
     return 1
   fi
-  EXFATPROGS_POLICY_PATCHER_PATH="${patcher_path}"
+  printf '%s\n' "${patcher_path}"
+}
+
+function build_exfatprogs_policy_patcher() {
+  EXFATPROGS_POLICY_PATCHER_PATH="$(build_compiled_policy_tool "${1}" exfatprogs-sepolicy-patcher)"
 }
 
 # Register the independent SELinux fix module for the pdx235 image. This keeps
