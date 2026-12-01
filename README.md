@@ -48,12 +48,12 @@ emulator `su` fallback fail the build before publication. Passing verification
 does not establish physical-device behavior. See [diagnostic policy and MSD
 qualification](docs/build-diagnostics.md).
 
-MSD remains enabled in the GrapheneOS shiba preset. It is temporarily disabled
-in the LineageOS pdx235 preset and manual LineageOS workflow defaults. Explicit
-MSD selections still undergo the fallback guard; an alternative HAL domain is
-never guessed from its name. The read-only pdx235 module audit can observe the
-running gadget HAL label when MSD is selected, while export/unexport and USB
-recovery remain on-device acceptance checks.
+MSD remains enabled in the GrapheneOS shiba preset and disabled in the LineageOS
+pdx235 schedule and manual defaults. An explicit pdx235 selection uses the
+reviewed MSD v2.6 payload with a source-built policy tool targeting the observed
+`vendor_hal_usb_qti` domain. That policy proof does not establish working
+export/unexport or USB recovery; keep scheduled MSD off pending device
+acceptance.
 
 ## BCR selection
 

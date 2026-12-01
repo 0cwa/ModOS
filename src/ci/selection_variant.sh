@@ -8,6 +8,7 @@
 # build and release preflight paths.
 
 BOOT_ANIMATION_SELECTION_CONTRACT="product-image-root-theme-context-deterministic-stored-v7"
+SELECTION_MSD_PDX235_POLICY_ENABLED="${SELECTION_MSD_PDX235_POLICY_ENABLED:-false}"
 _selection_variant_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${_selection_variant_source_dir}/libclang_identity.sh"
 unset _selection_variant_source_dir
@@ -41,6 +42,7 @@ function selection_variant_manifest() {
     SELECTION_MODULE_MICROG
     SELECTION_MODULE_MSD
     SELECTION_MODULE_MSD_VERSION
+    SELECTION_MSD_PDX235_POLICY_ENABLED
     SELECTION_MODULE_OEMUNLOCKONBOOT
     SELECTION_MODULE_OEMUNLOCKONBOOT_VERSION
     SELECTION_DISABLE_SYSTEM_UPDATER
@@ -77,6 +79,7 @@ function selection_variant_manifest() {
     SELECTION_MODULE_CUSTOTA \
     SELECTION_MODULE_MICROG \
     SELECTION_MODULE_MSD \
+    SELECTION_MSD_PDX235_POLICY_ENABLED \
     SELECTION_MODULE_OEMUNLOCKONBOOT \
     SELECTION_DISABLE_SYSTEM_UPDATER \
     SELECTION_MODULE_SHIZUKU \
@@ -245,6 +248,21 @@ function selection_variant_manifest() {
       "snatchlock_adapter_sha256=${SELECTION_SNATCHLOCK_ADAPTER_SHA256}"
   elif [[ "${SELECTION_MODULE_SNATCHLOCK:-false}" != 'false' ]]; then
     echo "Error: SELECTION_MODULE_SNATCHLOCK must be true or false." >&2
+    return 1
+  fi
+
+  if [[ "${SELECTION_MSD_PDX235_POLICY_ENABLED}" == true ]]; then
+    if [[ "${SELECTION_MODULE_MSD}" != true ||
+      ! "${SELECTION_MSD_PDX235_POLICY_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]; then
+      echo "Error: selected pdx235 MSD policy identity is invalid." >&2
+      return 1
+    fi
+    printf '%s\n' \
+      'module.msd.pdx235-policy=true' \
+      "msd_pdx235_policy_sha256=${SELECTION_MSD_PDX235_POLICY_SHA256}"
+  elif [[ "${SELECTION_MSD_PDX235_POLICY_ENABLED}" != false ||
+    "${SELECTION_MSD_PDX235_POLICY_SHA256:-disabled}" != disabled ]]; then
+    echo "Error: disabled pdx235 MSD policy identity is malformed." >&2
     return 1
   fi
 

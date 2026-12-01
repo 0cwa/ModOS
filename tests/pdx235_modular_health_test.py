@@ -30,7 +30,7 @@ GOOD_XML = """<permissions>
 <permission name="android.permission.FAKE_PACKAGE_SIGNATURE"/>
 </privapp-permissions></permissions>"""
 GADGET = "/vendor/bin/hw/android.hardware.usb.gadget-service.qti"
-QTI_PROCESS = f"LABEL COMMAND\nu:r:hal_usb_qti:s0 {GADGET}\n"
+QTI_PROCESS = f"LABEL COMMAND\nu:r:vendor_hal_usb_qti:s0 {GADGET}\n"
 
 class FakeADB:
     def __init__(self):
@@ -153,14 +153,14 @@ class HealthAuditTests(unittest.TestCase):
                              for c in calls))
         self.assertEqual(calls.count("adb shell cat /proc/sys/kernel/random/boot_id"), 2)
 
-    def test_msd_qti_observation_does_not_qualify_a_replacement_domain(self):
+    def test_msd_qti_observation_matches_policy_target_but_daemon_is_unverified(self):
         ctx, fake = fake_ctx()
         checks = {c["check"]: c for c in msd.check(ctx)}
         self.assertEqual(checks["binary"]["status"], "PASS")
         self.assertEqual(checks["usb-gadget-service"]["status"], "PASS")
-        self.assertEqual(checks["usb-gadget-domain"]["status"], "WARNING")
-        self.assertIn("hal_usb_qti", checks["usb-gadget-domain"]["detail"])
-        self.assertIn("requires policy and device qualification",
+        self.assertEqual(checks["usb-gadget-domain"]["status"], "PASS")
+        self.assertIn("vendor_hal_usb_qti", checks["usb-gadget-domain"]["detail"])
+        self.assertIn("process-label observation only",
                       checks["usb-gadget-domain"]["detail"])
         self.assertEqual(checks["daemon"]["status"], "NOT_TESTED")
         self.assertEqual([call[-1] for call in fake.calls], [
@@ -175,12 +175,21 @@ class HealthAuditTests(unittest.TestCase):
             with self.subTest(executable=executable):
                 ctx, fake = fake_ctx()
                 fake.overrides[msd._PROCESSES] = (
-                    0, f"LABEL CMDLINE\nu:r:hal_usb_gadget_impl:s0 {executable}\n")
+                    0, f"LABEL CMDLINE\nu:r:vendor_hal_usb_qti:s0 {executable}\n")
                 checks = {c["check"]: c for c in msd.check(ctx)}
                 self.assertEqual(checks["usb-gadget-domain"]["status"], "PASS")
                 self.assertIn("process-label observation only",
                               checks["usb-gadget-domain"]["detail"])
                 self.assertEqual(checks["daemon"]["status"], "NOT_TESTED")
+
+    def test_msd_stock_domain_is_not_the_pdx235_policy_target(self):
+        ctx, fake = fake_ctx()
+        fake.overrides[msd._PROCESSES] = (
+            0, f"LABEL COMMAND\nu:r:hal_usb_gadget_impl:s0 {GADGET}\n"
+        )
+        result = msd._gadget_domain(ctx)
+        self.assertEqual(result["status"], "WARNING")
+        self.assertIn("differs from MSD v2.6 target vendor_hal_usb_qti", result["detail"])
 
     def test_msd_su_domain_is_a_failure(self):
         ctx, fake = fake_ctx()
@@ -205,7 +214,7 @@ class HealthAuditTests(unittest.TestCase):
 
     def test_msd_multiple_and_duplicate_process_rows_are_ambiguous(self):
         for second in (f"u:r:hal_usb_qti:s0 {GADGET}\n",
-                       "u:r:hal_usb_gadget_impl:s0 /vendor/bin/hw/android.hardware.usb.gadget-service\n"):
+                       "u:r:vendor_hal_usb_qti:s0 /vendor/bin/hw/android.hardware.usb.gadget-service\n"):
             with self.subTest(second=second):
                 ctx, fake = fake_ctx()
                 fake.overrides[msd._PROCESSES] = (0, QTI_PROCESS + second)
@@ -214,7 +223,7 @@ class HealthAuditTests(unittest.TestCase):
                 self.assertIn("ambiguous", result["detail"])
 
     def test_msd_unreadable_or_malformed_label_does_not_pass(self):
-        for label in ("?", "u:object_r:hal_usb_gadget_impl:s0", "u:r:hal_usb_gadget_impl"):
+        for label in ("?", "u:object_r:vendor_hal_usb_qti:s0", "u:r:vendor_hal_usb_qti"):
             with self.subTest(label=label):
                 ctx, fake = fake_ctx()
                 fake.overrides[msd._PROCESSES] = (0, f"LABEL COMMAND\n{label} {GADGET}\n")
@@ -225,7 +234,7 @@ class HealthAuditTests(unittest.TestCase):
     def test_msd_truncated_capture_never_establishes_unique_target(self):
         ctx, fake = fake_ctx()
         fake.overrides[msd._PROCESSES] = (
-            0, f"LABEL COMMAND\nu:r:hal_usb_gadget_impl:s0 {GADGET}\n"
+            0, f"LABEL COMMAND\nu:r:vendor_hal_usb_qti:s0 {GADGET}\n"
                + "u:r:untrusted_app:s0 private.app --secret=PRIVATE\n" * 1000)
         result = msd._gadget_domain(ctx)
         self.assertEqual(result["status"], "WARNING")
@@ -238,7 +247,7 @@ class HealthAuditTests(unittest.TestCase):
     def test_msd_incomplete_final_process_row_is_not_accepted(self):
         ctx, fake = fake_ctx()
         fake.overrides[msd._PROCESSES] = (
-            0, f"LABEL COMMAND\nu:r:hal_usb_gadget_impl:s0 {GADGET}")
+            0, f"LABEL COMMAND\nu:r:vendor_hal_usb_qti:s0 {GADGET}")
         result = msd._gadget_domain(ctx)
         self.assertEqual(result["status"], "WARNING")
         self.assertIn("truncated", result["detail"])

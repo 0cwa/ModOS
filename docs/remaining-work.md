@@ -1,14 +1,20 @@
 # Remaining work and execution order
 
+## MSD test route
+
+The pdx235 build now has a source-built MSD v2.6 policy patch targeting the
+observed `vendor_hal_usb_qti` process domain. The exact ODM compiled-policy
+proof passes; scheduled MSD remains disabled pending device testing of
+export/unexport, HAL coordination, USB recovery, and SELinux AVCs.
+
 ## November 7 build-diagnostic follow-up
 
 The successful production jobs still contained source LineageOS AVB warnings
-and MSD's emulator `su` fallback. The common build now reports source/output
-warnings separately and rejects the MSD fallback before publication. MSD is
-temporarily disabled in the pdx235 preset while its actual gadget HAL domain
-and export/unexport behavior remain unqualified. See [build diagnostics and
-the remaining device checks](build-diagnostics.md). The historical evidence
-below describes the module selections used at the time of those runs.
+and MSD's emulator `su` fallback. The common build reports source/output
+warnings separately and rejects that fallback before publication. The pdx235
+policy route now targets the observed gadget HAL domain; scheduled MSD remains
+off until export/unexport behavior is qualified. The historical evidence below
+describes the module selections used at the time of those runs.
 
 ## Historical integration record
 

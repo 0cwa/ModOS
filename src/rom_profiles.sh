@@ -90,6 +90,13 @@ function resolve_rom_profile() {
     ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]="${ROM_PROFILE[DEFAULT_COMPATIBLE_SEPOLICY]}"
   fi
 
+  # The pdx235 MSD adapter needs the helper's compatible-mode ODM policy
+  # collection even when a caller disables compatible policy for other routes.
+  if [[ "${ROM_FAMILY}" == lineageos && "${DEVICE_NAME:-}" == pdx235 &&
+    "${ADDITIONALS[MSD]}" == true ]]; then
+    ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]=true
+  fi
+
   _require_profile_boolean \
     ADDITIONALS_MAS_COMPATIBLE_SEPOLICY \
     "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" || return 1
@@ -276,6 +283,8 @@ function module_selection_fingerprint() {
   local exfatprogs_fsck_payload_digest="disabled"
   local exfatprogs_fsck_provenance_digest="disabled"
   local fsck_sysfs_sepolicy_adapter_digest="disabled"
+  local msd_pdx235_policy_digest="disabled"
+  local pdx235_msd_enabled="false"
   local microg_spoof_patch_adapter_digest="disabled"
   local microg_spoof_patch_cert_digest="disabled"
   local microg_spoof_patch_cert_path=""
@@ -306,6 +315,10 @@ function module_selection_fingerprint() {
 
   resolve_rom_profile || return 1
   enforce_output_policy "${OUTPUT_SCOPE}" || return 1
+  if [[ "${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
+    "${DEVICE_NAME:-}" == pdx235 ]]; then
+    pdx235_msd_enabled=true
+  fi
 
   _require_profile_boolean ADDITIONALS_ROOT "${ADDITIONALS[ROOT]}" || return 1
   _require_profile_boolean ADDITIONALS_DEBUG "${ADDITIONALS[DEBUG]}" || return 1
@@ -393,6 +406,32 @@ function module_selection_fingerprint() {
     }
   fi
 
+  if [[ "${pdx235_msd_enabled}" == true ]]; then
+    local value digest
+    local msd_policy_inputs_digest=""
+    local msd_libclang_identity
+    local -a msd_policy_inputs=(
+      src/msd_pdx235.py
+      src/msd_policy/PROVENANCE.json
+      src/msd_policy/msd-gadget-domain.patch
+      tools/modules/build_msd_policy_patcher.py
+      src/ci/libclang_identity.sh
+    )
+    for value in "${msd_policy_inputs[@]}"; do
+      digest="$(_locked_input_digest "${value}")" || {
+        echo "Error: selected MSD policy input is not clean and checked in: ${value}" >&2
+        return 1
+      }
+      msd_policy_inputs_digest+="${value}=${digest}"$'\n'
+    done
+    msd_libclang_identity="$(resolve_libclang_identity)" || return 1
+    msd_pdx235_policy_digest="$(printf '%s\n' \
+      "helper=${VERSION[AVBROOT_SETUP]}" \
+      'rust-toolchain=1.98.1-x86_64-unknown-linux-gnu' \
+      "${msd_libclang_identity}" \
+      "${msd_policy_inputs_digest}" | sha256sum | awk '{print $1}')" || return 1
+  fi
+
   if [[ "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ]]; then
     if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
       echo "Error: the microG Companion signer patch is supported only by the LineageOS profile." >&2
@@ -427,6 +466,7 @@ function module_selection_fingerprint() {
     "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ||
     "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ||
+    "${pdx235_msd_enabled}" == 'true' ||
     "${ADDITIONALS[MICROG]}" == 'true' ]]; then
     local builder_digest extension_index_digest composer_digest
     builder_digest="$(_locked_input_digest tools/modules/build_adapter_extension.py)" || {
@@ -513,6 +553,8 @@ function module_selection_fingerprint() {
   SELECTION_EXFATPROGS_FSCK_PROVENANCE_SHA256="${exfatprogs_fsck_provenance_digest}"
   SELECTION_MODULE_FSCK_SYSFS_SEPOLICY="${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}"
   SELECTION_FSCK_SYSFS_SEPOLICY_ADAPTER_SHA256="${fsck_sysfs_sepolicy_adapter_digest}"
+  SELECTION_MSD_PDX235_POLICY_SHA256="${msd_pdx235_policy_digest}"
+  SELECTION_MSD_PDX235_POLICY_ENABLED="${pdx235_msd_enabled}"
   SELECTION_BOOT_ANIMATION="${ADDITIONALS[BOOT_ANIMATION]}"
   SELECTION_BOOT_ANIMATION_SHA256="${boot_animation_digest}"
   SELECTION_ADAPTER_EXTENSION_SHA256="${adapter_extension_digest}"

@@ -254,11 +254,21 @@ function append_enabled_module_arguments() {
   done
 
   for module in "${enabled_modules[@]}"; do
-    args_ref+=("--module-${module}" "${WORKDIR}/modules/${module}.zip")
+    if [[ "${module}" == msd && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]]; then
+      args_ref+=("--module-msd-pdx235" "${WORKDIR}/modules/msd.zip")
+    else
+      args_ref+=("--module-${module}" "${WORKDIR}/modules/${module}.zip")
+    fi
   done
 
   for module in "${enabled_modules[@]}"; do
-    args_ref+=("--module-${module}-sig" "${WORKDIR}/signatures/${module}.zip.sig")
+    if [[ "${module}" == msd && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]]; then
+      args_ref+=("--module-msd-pdx235-sig" "${WORKDIR}/signatures/msd.zip.sig")
+    else
+      args_ref+=("--module-${module}-sig" "${WORKDIR}/signatures/${module}.zip.sig")
+    fi
   done
 }
 
@@ -267,14 +277,19 @@ function append_enabled_module_arguments() {
 # clean committed ModOS inputs with the digest declared by the extension index.
 function prepare_adapter_extension() {
   local helper_root="${1}"
-  local repository_root output_dir
+  local repository_root output_dir pdx235_msd_enabled=false
+  if [[ "${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
+    "${DEVICE_NAME:-}" == pdx235 ]]; then
+    pdx235_msd_enabled=true
+  fi
   if [[ "${ADDITIONALS[BOOT_ANIMATION]}" != true &&
     "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" != true &&
     "${ADDITIONALS[MICROG_SPOOF_PATCH]}" != true &&
     "${ADDITIONALS[SHIZUKU]}" != true &&
     "${ADDITIONALS[SNATCHLOCK]:-false}" != true &&
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" != true &&
-    "${ADDITIONALS[EXFATPROGS_FSCK]}" != true ]]; then
+    "${ADDITIONALS[EXFATPROGS_FSCK]}" != true &&
+    "${pdx235_msd_enabled}" != true ]]; then
     ADAPTER_EXTENSION_PATH=''
     return 0
   fi
@@ -390,9 +405,10 @@ function prepare_shizuku_module() {
   export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
 }
 
-# Build the pinned compiled-policy helper used by the exFAT and SELinux modules.
-function build_exfatprogs_policy_patcher() {
+# Build a tool against the repository's pinned compiled-policy library.
+function build_compiled_policy_tool() {
   local repository_root="${1}"
+  local binary="${2}"
   local project_root="${repository_root}/src/exfatprogs_sepolicy"
   local target_dir="${WORKDIR}/build/exfatprogs-sepolicy"
   local toolchain cargo_bin rustc_bin rustc_version rustc_version_number patcher_path libclang_path
@@ -401,7 +417,7 @@ function build_exfatprogs_policy_patcher() {
     ! -f "${project_root}/Cargo.lock" || -L "${project_root}/Cargo.lock" ||
     ! -f "${project_root}/PROVENANCE.json" || -L "${project_root}/PROVENANCE.json" ||
     ! -f "${project_root}/src/main.rs" || -L "${project_root}/src/main.rs" ]]; then
-    echo "Error: pinned exfatprogs SELinux patcher sources are missing or unsafe." >&2
+    echo "Error: pinned compiled-policy sources are missing or unsafe." >&2
     return 1
   fi
 
@@ -410,18 +426,18 @@ function build_exfatprogs_policy_patcher() {
   if command -v rustup >/dev/null 2>&1; then
     toolchain="$(rustup show active-toolchain 2>/dev/null | awk 'NR == 1 {print $1}')" || return 1
     if [[ -z "${toolchain}" ]]; then
-      echo "Error: rustup has no active Rust toolchain for the exfatprogs policy patcher." >&2
+      echo "Error: rustup has no active Rust toolchain for ${binary}." >&2
       return 1
     fi
     cargo_bin="$(rustup which cargo --toolchain "${toolchain}")" || return 1
     rustc_bin="$(rustup which rustc --toolchain "${toolchain}")" || return 1
   else
     cargo_bin="$(command -v cargo)" || {
-      echo "Error: cargo is required to build the exfatprogs SELinux patcher." >&2
+      echo "Error: cargo is required to build ${binary}." >&2
       return 1
     }
     rustc_bin="$(command -v rustc)" || {
-      echo "Error: rustc is required to build the exfatprogs SELinux patcher." >&2
+      echo "Error: rustc is required to build ${binary}." >&2
       return 1
     }
   fi
@@ -433,23 +449,28 @@ function build_exfatprogs_policy_patcher() {
   rustc_version_number="${rustc_version#rustc }"
   rustc_version_number="${rustc_version_number%% *}"
   if [[ "${rustc_version_number}" != '1.99.1' ]]; then
-    echo "Error: the exfatprogs policy patcher requires rustc 1.99.1; selected ${rustc_version_number:-unknown}." >&2
+    echo "Error: ${binary} requires rustc 1.99.1; selected ${rustc_version_number:-unknown}." >&2
     return 1
   fi
 
   if ! env RUSTC="${rustc_bin}" CARGO_TARGET_DIR="${target_dir}" \
     LIBCLANG_PATH="${libclang_path}" \
-    "${cargo_bin}" build --locked --release --manifest-path "${project_root}/Cargo.toml"; then
-    echo "Error: the pinned exfatprogs SELinux patcher could not be built." >&2
+    "${cargo_bin}" build --locked --release --manifest-path "${project_root}/Cargo.toml" \
+      --bin "${binary}" >&2; then
+    echo "Error: ${binary} could not be built." >&2
     return 1
   fi
 
-  patcher_path="${target_dir}/release/exfatprogs-sepolicy-patcher"
+  patcher_path="${target_dir}/release/${binary}"
   if [[ ! -f "${patcher_path}" || -L "${patcher_path}" || ! -x "${patcher_path}" ]]; then
-    echo "Error: the exfatprogs SELinux patcher build output is missing or unsafe." >&2
+    echo "Error: ${binary} build output is missing or unsafe." >&2
     return 1
   fi
-  EXFATPROGS_POLICY_PATCHER_PATH="${patcher_path}"
+  printf '%s\n' "${patcher_path}"
+}
+
+function build_exfatprogs_policy_patcher() {
+  EXFATPROGS_POLICY_PATCHER_PATH="$(build_compiled_policy_tool "${1}" exfatprogs-sepolicy-patcher)"
 }
 
 # Register the independent SELinux fix module for the pdx235 image. This keeps
@@ -479,6 +500,50 @@ function prepare_fsck_sysfs_sepolicy_module() {
   export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
   export PIXENEOS_DEVICE_NAME="${DEVICE_NAME}"
   export PIXENEOS_FSCK_SYSFS_POLICY_PATCHER="${patcher_path}"
+}
+
+# Build the narrowly patched MSD policy tool only for the verified pdx235
+# LineageOS gadget domain; the original signed ZIP remains the runtime payload.
+function prepare_pdx235_msd_module() {
+  local source_root tool_root result patcher_path patcher_digest
+  local libclang_identity libclang_path libclang_digest
+  if [[ "${ADDITIONALS[MSD]}" != true || "${ROM_FAMILY}" != lineageos ||
+    "${DEVICE_NAME:-}" != pdx235 ]]; then
+    return 0
+  fi
+  source_root="${WORKDIR}/tools/msd-policy-source"
+  tool_root="${WORKDIR}/build/msd-policy"
+  mkdir -p -- "${WORKDIR}/tools" || return 1
+  if [[ ! -e "${source_root}" && ! -L "${source_root}" ]]; then
+    git clone --filter=blob:none --no-checkout \
+      https://github.com/chenxiaolong/MSD.git "${source_root}" || return 1
+  fi
+  if [[ -L "${source_root}" || ! -d "${source_root}/.git" ]]; then
+    echo "Error: the pinned MSD source checkout is missing or unsafe." >&2
+    return 1
+  fi
+  git -C "${source_root}" checkout --detach \
+    93fa3264950f8359ff0f066fbfe13a4b6c7d7739 || return 1
+  libclang_identity="$(resolve_libclang_identity)" || return 1
+  libclang_path="$(sed -n 's/^libclang_path=//p' <<<"${libclang_identity}")"
+  libclang_digest="$(sed -n 's/^libclang_sha256=//p' <<<"${libclang_identity}")"
+  if [[ ! "${libclang_digest}" =~ ^[0-9a-f]{64}$ || ! -f "${libclang_path}" ||
+    -L "${libclang_path}" ]]; then
+    echo "Error: selected libclang identity is missing or unsafe." >&2
+    return 1
+  fi
+  result="$(python3 tools/modules/build_msd_policy_patcher.py \
+    --source "${source_root}" --target "${tool_root}" \
+    --libclang-path "${libclang_path}" --libclang-sha256 "${libclang_digest}")" || return 1
+  IFS=$'\t' read -r patcher_path patcher_digest <<<"${result}"
+  if [[ -z "${patcher_path}" || ! "${patcher_digest}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Error: the compiled MSD policy patcher did not report a valid output." >&2
+    return 1
+  fi
+  export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
+  export PIXENEOS_DEVICE_NAME="${DEVICE_NAME}"
+  export MODOS_MSD_POLICY_PATCHER="${patcher_path}"
+  export MODOS_MSD_POLICY_PATCHER_SHA256="${patcher_digest}"
 }
 
 # Register the locked Termux exfatprogs binary adapter for the one supported
@@ -927,6 +992,11 @@ function patch_ota_with_source() {
     fi
     if [[ "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ]] &&
       ! prepare_fsck_sysfs_sepolicy_module "${my_avbroot_setup}"; then
+      return 1
+    fi
+    if [[ "${ADDITIONALS[MSD]}" == 'true' && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]] &&
+      ! prepare_pdx235_msd_module; then
       return 1
     fi
     if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]] &&

@@ -77,6 +77,21 @@
       "digest_required": true
     },
     {
+      "id": "msd-pdx235",
+      "kind": "legacy-cli",
+      "source_path": "src/msd_pdx235.py",
+      "source": "adapters/msd_pdx235.py",
+      "sha256": "3eb68a164016422d01c8f07a57a040805b02f91b3f16a411639de38829a79262",
+      "target": "_module_class",
+      "verification_schemes": [
+        "ssh-signature"
+      ],
+      "trusted_signers": [
+        "ssh-ed25519-sha256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA"
+      ],
+      "digest_required": false
+    },
+    {
       "id": "exfatprogs-fsck",
       "kind": "catalog-legacy",
       "source_path": "src/exfatprogs_fsck.py",
