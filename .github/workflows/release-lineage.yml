@@ -66,7 +66,7 @@ on:
         type: boolean
         default: true
       msd:
-        description: Include MSD (pdx235 HAL compatibility is unqualified; debug fallback fails the build)
+        description: Include MSD (pdx235 uses the reviewed Qualcomm HAL policy patch and still requires device testing)
         required: false
         type: boolean
         default: false

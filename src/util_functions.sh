@@ -254,11 +254,21 @@ function append_enabled_module_arguments() {
   done
 
   for module in "${enabled_modules[@]}"; do
-    args_ref+=("--module-${module}" "${WORKDIR}/modules/${module}.zip")
+    if [[ "${module}" == msd && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]]; then
+      args_ref+=("--module-msd-pdx235" "${WORKDIR}/modules/msd.zip")
+    else
+      args_ref+=("--module-${module}" "${WORKDIR}/modules/${module}.zip")
+    fi
   done
 
   for module in "${enabled_modules[@]}"; do
-    args_ref+=("--module-${module}-sig" "${WORKDIR}/signatures/${module}.zip.sig")
+    if [[ "${module}" == msd && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]]; then
+      args_ref+=("--module-msd-pdx235-sig" "${WORKDIR}/signatures/msd.zip.sig")
+    else
+      args_ref+=("--module-${module}-sig" "${WORKDIR}/signatures/${module}.zip.sig")
+    fi
   done
 }
 
@@ -267,14 +277,19 @@ function append_enabled_module_arguments() {
 # clean committed ModOS inputs with the digest declared by the extension index.
 function prepare_adapter_extension() {
   local helper_root="${1}"
-  local repository_root output_dir
+  local repository_root output_dir pdx235_msd_enabled=false
+  if [[ "${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
+    "${DEVICE_NAME:-}" == pdx235 ]]; then
+    pdx235_msd_enabled=true
+  fi
   if [[ "${ADDITIONALS[BOOT_ANIMATION]}" != true &&
     "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" != true &&
     "${ADDITIONALS[MICROG_SPOOF_PATCH]}" != true &&
     "${ADDITIONALS[SHIZUKU]}" != true &&
     "${ADDITIONALS[SNATCHLOCK]:-false}" != true &&
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" != true &&
-    "${ADDITIONALS[EXFATPROGS_FSCK]}" != true ]]; then
+    "${ADDITIONALS[EXFATPROGS_FSCK]}" != true &&
+    "${pdx235_msd_enabled}" != true ]]; then
     ADAPTER_EXTENSION_PATH=''
     return 0
   fi
@@ -479,6 +494,50 @@ function prepare_fsck_sysfs_sepolicy_module() {
   export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
   export PIXENEOS_DEVICE_NAME="${DEVICE_NAME}"
   export PIXENEOS_FSCK_SYSFS_POLICY_PATCHER="${patcher_path}"
+}
+
+# Build the narrowly patched MSD policy tool only for the verified pdx235
+# LineageOS gadget domain; the original signed ZIP remains the runtime payload.
+function prepare_pdx235_msd_module() {
+  local source_root tool_root result patcher_path patcher_digest
+  local libclang_identity libclang_path libclang_digest
+  if [[ "${ADDITIONALS[MSD]}" != true || "${ROM_FAMILY}" != lineageos ||
+    "${DEVICE_NAME:-}" != pdx235 ]]; then
+    return 0
+  fi
+  source_root="${WORKDIR}/tools/msd-policy-source"
+  tool_root="${WORKDIR}/build/msd-policy"
+  mkdir -p -- "${WORKDIR}/tools" || return 1
+  if [[ ! -e "${source_root}" && ! -L "${source_root}" ]]; then
+    git clone --filter=blob:none --no-checkout \
+      https://github.com/chenxiaolong/MSD.git "${source_root}" || return 1
+  fi
+  if [[ -L "${source_root}" || ! -d "${source_root}/.git" ]]; then
+    echo "Error: the pinned MSD source checkout is missing or unsafe." >&2
+    return 1
+  fi
+  git -C "${source_root}" checkout --detach \
+    93fa3264950f8359ff0f066fbfe13a4b6c7d7739 || return 1
+  libclang_identity="$(resolve_libclang_identity)" || return 1
+  libclang_path="$(sed -n 's/^libclang_path=//p' <<<"${libclang_identity}")"
+  libclang_digest="$(sed -n 's/^libclang_sha256=//p' <<<"${libclang_identity}")"
+  if [[ ! "${libclang_digest}" =~ ^[0-9a-f]{64}$ || ! -f "${libclang_path}" ||
+    -L "${libclang_path}" ]]; then
+    echo "Error: selected libclang identity is missing or unsafe." >&2
+    return 1
+  fi
+  result="$(python3 tools/modules/build_msd_policy_patcher.py \
+    --source "${source_root}" --target "${tool_root}" \
+    --libclang-path "${libclang_path}" --libclang-sha256 "${libclang_digest}")" || return 1
+  IFS=$'\t' read -r patcher_path patcher_digest <<<"${result}"
+  if [[ -z "${patcher_path}" || ! "${patcher_digest}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Error: the compiled MSD policy patcher did not report a valid output." >&2
+    return 1
+  fi
+  export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
+  export PIXENEOS_DEVICE_NAME="${DEVICE_NAME}"
+  export MODOS_MSD_POLICY_PATCHER="${patcher_path}"
+  export MODOS_MSD_POLICY_PATCHER_SHA256="${patcher_digest}"
 }
 
 # Register the locked Termux exfatprogs binary adapter for the one supported
@@ -927,6 +986,11 @@ function patch_ota_with_source() {
     fi
     if [[ "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ]] &&
       ! prepare_fsck_sysfs_sepolicy_module "${my_avbroot_setup}"; then
+      return 1
+    fi
+    if [[ "${ADDITIONALS[MSD]}" == 'true' && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]] &&
+      ! prepare_pdx235_msd_module; then
       return 1
     fi
     if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]] &&

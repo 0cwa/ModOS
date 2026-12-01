@@ -30,7 +30,7 @@ establish physical-device compatibility.
 | --- | --- | --- |
 | ROM profiles and release entry points | Device selection, publisher trust, signing and publication policy for GrapheneOS and LineageOS. | Keep the shared build workflow and typed profile configuration; consume upstream build fixes there instead of copying the pipeline per ROM. |
 | Native helper options and extension | Custota metadata needs the release URL; ModOS needs explicit hash-bound external adapter registration. | Keep the additive options pinned and tested. Consider each generic helper change for upstream separately; preserve the consumer boundary until an equivalent interface is reviewed. |
-| Build diagnostics | Distinguish source-OTA warnings from output verification, and reject MSD's emulator/debug HAL fallback on production inputs. | Keep reporting in the consumer. Retire the MSD-specific fallback guard once a reviewed upstream implementation supports explicit HAL-domain selection, rejects unsupported production policies, and is validated for each supported device. |
+| Build diagnostics | Distinguish source-OTA warnings from output verification, and reject MSD's emulator/debug HAL fallback on production inputs. | Keep reporting in the consumer. The pdx235 route supplies an exact source-built domain option; retain the fallback guard and scheduled hold until device behavior is qualified. |
 | Local image adapters | Optional ModOS additions such as boot animation, updater removal, Shizuku and exFAT support. | Use the helper's module API; contribute generally useful extensions upstream rather than maintaining another patch engine. |
 | Guarded avbroot source engine | Signed AVB-header enforcement and expected care-map verification. | Retain the measured checks until an upstream release satisfies those same authentication and map invariants. |
 | Vendored sepatch closure | A read-only query checks the exact allow bit after policy serialization. | Replace the local delta when upstream supplies equivalent read-only validation. Retain source provenance and licenses while it is vendored. |
@@ -92,11 +92,11 @@ policy evidence and functional MSD behavior on the supported ROM/device pair.
 Do not replace a missing `hal_usb_gadget_impl` with `su`, another guessed domain,
 or a broad type attribute merely to obtain a passing build.
 
-MSD acquisition and policy generation remain upstream responsibilities. ModOS's
-diagnostic check prevents a recognized unsupported fallback from being accepted
-as a successful production result; it does not repair or certify that device's
-MSD compatibility. Source AVB warnings, final output verification and hardware
-acceptance remain separate results.
+MSD acquisition and the signed runtime payload remain upstream responsibilities.
+ModOS keeps a bounded source patch for the observed pdx235 `vendor_hal_usb_qti`
+domain, verifies its compiled-policy changes and rejects the debug fallback.
+That does not certify MSD behavior on the phone. Source AVB warnings, final
+output verification and hardware acceptance remain separate results.
 
 See [executable-tool trust](executable-tool-trust.md),
 [care-map acceptance](pdx235-care-map-integration.md),

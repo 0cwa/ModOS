@@ -29,6 +29,10 @@ SOURCES = (
     'src/snatchlock.py',
     'src/microg_spoof_patch.py',
     'src/fsck_sysfs_sepolicy.py',
+    'src/msd_pdx235.py',
+    'src/msd_policy/PROVENANCE.json',
+    'src/msd_policy/msd-gadget-domain.patch',
+    'tools/modules/build_msd_policy_patcher.py',
     'src/exfatprogs_fsck.py',
 )
 # Policy switches and legacy configuration keys have no module routing.
@@ -106,6 +110,23 @@ def check_sources(root, data, sources):
             minimum_api = manifest.get('capabilities', {}).get('requires', {}).get('min_api')
             if type(minimum_api) is not int or minimum_api != catalog_minimum_apis[module['key']]:
                 raise ValueError(f'{module["key"]}: catalog manifest lacks its evidenced build/install minimum API')
+
+    pdx235_msd = extension_adapters.get('msd-pdx235')
+    if not pdx235_msd or pdx235_msd.get('source_path') != 'src/msd_pdx235.py' or \
+            pdx235_msd.get('kind') != 'legacy-cli' or pdx235_msd.get('target') != '_module_class':
+        raise ValueError('pdx235 MSD policy route lacks its reviewed signed-module adapter')
+    msd_provenance = json.loads(sources['src/msd_policy/PROVENANCE.json'])
+    if msd_provenance.get('upstream', {}).get('revision') != '93fa3264950f8359ff0f066fbfe13a4b6c7d7739' or \
+            msd_provenance.get('cargo_lock', {}).get('sha256') != '729d428a969f714df0aeef76e4c3cb90f84641f2e4e024bf5506b3b71d15b56c':
+        raise ValueError('pdx235 MSD source or Cargo.lock pin differs from reviewed v2.6')
+    if '--gadget-domain' not in sources['src/msd_pdx235.py'] or \
+            'super().inject(boot_fs, ext_fs, (), compatible_sepolicy=False)' not in sources['src/msd_pdx235.py']:
+        raise ValueError('pdx235 MSD adapter does not use the qualified policy and inherited payload route')
+    if 'prepare_pdx235_msd_module' not in sources['src/util_functions.sh'] or \
+            'module-msd-pdx235' not in sources['src/util_functions.sh'] or \
+            'SELECTION_MSD_PDX235_POLICY_SHA256' not in sources['src/rom_profiles.sh'] or \
+            'msd_pdx235_policy_sha256=${SELECTION_MSD_PDX235_POLICY_SHA256}' not in sources['src/ci/selection_variant.sh']:
+        raise ValueError('pdx235 MSD helper route or selection identity is incomplete')
 
     adapter_stage = function_body(setup, 'prepare_adapter_extension')
     patch_body = function_body(setup, 'patch_ota_with_source')

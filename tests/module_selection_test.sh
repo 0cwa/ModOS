@@ -15,6 +15,7 @@ declare -a CAPTURED_ARGS=()
 declare -a EXPECTED_ARGS=()
 declare -a PREPARE_STAGES=()
 PREPARE_FAILURE=""
+PDX235_MSD_PREPARE_COUNT=0
 LOCKED_INPUTS_VALID="true"
 DIAGNOSTICS_FAILURE=false
 declare -a DIAGNOSTIC_ARGS=()
@@ -73,11 +74,18 @@ prepare_adapter_extension() {
     "${ADDITIONALS[SHIZUKU]}" == true ||
     "${ADDITIONALS[SNATCHLOCK]}" == true ||
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == true ||
-    "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]]; then
+    "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ||
+    ("${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME}" == pdx235) ]]; then
     ADAPTER_EXTENSION_PATH="${WORKDIR}/adapter-extension/adapter-extension.toml"
   else
     ADAPTER_EXTENSION_PATH=''
   fi
+}
+
+prepare_pdx235_msd_module() {
+  PDX235_MSD_PREPARE_COUNT=$((PDX235_MSD_PREPARE_COUNT + 1))
+  [[ "${PREPARE_FAILURE}" != pdx235-msd ]]
 }
 
 # This suite verifies orchestration/argv ordering without a full signed OTA.
@@ -476,6 +484,25 @@ test_special_cases_remain_available() {
   assert_contains "${WORKDIR}/modules/dummy.zip.sig" "debug"
   assert_contains "--patch-arg=--rootless" "debug"
 }
+
+test_pdx235_msd_uses_the_signed_adapter_and_odm_collection() (
+  reset_fixture pdx235-msd-adapter
+  ROM_FAMILY=lineageos
+  DEVICE_NAME=pdx235
+  ADDITIONALS[MSD]=true
+  ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]=false
+
+  resolve_rom_profile
+  [[ "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" == true ]] ||
+    fail 'pdx235 MSD compatible policy collection'
+  run_patch
+  assert_contains '--module-msd-pdx235' 'pdx235 MSD module option'
+  assert_contains '--module-msd-pdx235-sig' 'pdx235 MSD signature option'
+  assert_not_contains '--module-msd' 'pdx235 must not invoke stock MSD policy patching'
+  assert_contains '--compatible-sepolicy' 'pdx235 ODM policy collection'
+  [[ "${PDX235_MSD_PREPARE_COUNT}" == 1 ]] ||
+    fail 'pdx235 MSD policy tool was not prepared exactly once'
+)
 
 test_disable_system_updater_module_is_optional() {
   reset_fixture disable-system-updater-enabled
@@ -1051,6 +1078,7 @@ test_bcr_dependency_acquisition_uses_effective_selection
 test_invalid_bcr_fails_before_build_side_effects
 test_module_argument_failure_prevents_helper_execution
 test_special_cases_remain_available
+test_pdx235_msd_uses_the_signed_adapter_and_odm_collection
 test_disable_system_updater_module_is_optional
 test_microg_spoof_patch_module_is_optional
 test_boot_animation_module_is_optional_and_ordered

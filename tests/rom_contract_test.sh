@@ -273,6 +273,33 @@ PY
     fail "dark boot-animation payload did not change the fingerprint"
 )
 
+test_pdx235_msd_policy_inputs_change_only_that_selection_identity() (
+  local baseline enabled changed_digest
+  load_contract
+  set_selection_fixture
+  module_selection_fingerprint >/dev/null
+  baseline="$(selection_variant_fingerprint)"
+
+  SELECTION_MSD_PDX235_POLICY_ENABLED=true
+  SELECTION_MSD_PDX235_POLICY_SHA256="$(printf 'a%.0s' {1..64})"
+  enabled="$(selection_variant_fingerprint)"
+  [[ "${enabled}" != "${baseline}" ]] ||
+    fail 'pdx235 MSD policy patch identity did not change the selection'
+  grep -qx "msd_pdx235_policy_sha256=${SELECTION_MSD_PDX235_POLICY_SHA256}" \
+    <<<"$(selection_variant_manifest)" ||
+    fail 'pdx235 MSD policy digest was not serialized'
+
+  SELECTION_MSD_PDX235_POLICY_SHA256="$(printf 'b%.0s' {1..64})"
+  changed_digest="$(selection_variant_fingerprint)"
+  [[ "${changed_digest}" != "${enabled}" ]] ||
+    fail 'changed pdx235 MSD policy inputs reused the previous selection'
+
+  SELECTION_MSD_PDX235_POLICY_ENABLED=false
+  SELECTION_MSD_PDX235_POLICY_SHA256=disabled
+  assert_equals "${baseline}" "$(selection_variant_fingerprint)" \
+    'disabled pdx235 MSD policy route must preserve its existing identity'
+)
+
 test_executable_lock_is_required_and_fingerprinted() (
   local fixture_repo="${TEST_ROOT}/executable-lock-contract"
   local baseline updated
@@ -876,6 +903,7 @@ test_magisk_compatibility_defaults
 test_unknown_rom_fails_closed
 test_invalid_compatible_sepolicy_fails_closed
 test_selection_fingerprint
+test_pdx235_msd_policy_inputs_change_only_that_selection_identity
 test_executable_lock_is_required_and_fingerprinted
 test_selected_legacy_module_versions_are_fingerprinted
 test_snatchlock_pilot_identity
