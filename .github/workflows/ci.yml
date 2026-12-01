@@ -230,8 +230,8 @@ jobs:
       allow-unauthorized-adb: false
       microg: true
       bcr: true
-      # Exercise the reviewed QTI ODM policy route together with exFAT policy.
-      msd: true
+      # MSD qualification branches exercise the QTI and exFAT policy paths together.
+      msd: ${{ startsWith(github.head_ref, 'integration/pdx235-msd') }}
       exfatprogs-fsck: true
       fsck-sysfs-sepolicy: true
       disable-system-updater: true

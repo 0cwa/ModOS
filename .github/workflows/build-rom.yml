@@ -304,6 +304,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes libclang-dev
 
+      - name: Install SELinux policy inspection tools
+        if: inputs.msd && inputs.rom-family == 'lineageos' && inputs.device-id == 'pdx235' && inputs.root-mode == 'both' && inputs.release-type == 'build-only'
+        shell: bash
+        run: sudo apt-get install --yes setools
+
       - name: Setup signing environment
         if: (inputs.publish && inputs.release-type != 'build-only') || inputs.signing-mode == 'repository'
         shell: bash

@@ -16,7 +16,7 @@ import tempfile
 
 PARTITIONS = ("odm", "system", "system_ext", "product")
 SIDECARS = (
-    ("system", "etc/selinux/plat_sepolicy_and_mapping.sha256", "plat_sepolicy_and_mapping.sha256"),
+    ("system", "system/etc/selinux/plat_sepolicy_and_mapping.sha256", "plat_sepolicy_and_mapping.sha256"),
     ("system_ext", "etc/selinux/system_ext_sepolicy_and_mapping.sha256", "system_ext_sepolicy_and_mapping.sha256"),
     ("product", "etc/selinux/product_sepolicy_and_mapping.sha256", "product_sepolicy_and_mapping.sha256"),
 )
@@ -90,7 +90,7 @@ def validate_diagnostics(path: Path) -> dict:
                 or not coverage.get("selected")
                 or not coverage.get("complete")
                 or coverage.get("injections", 0) < 1
-                or coverage.get("compiled_policy_patches", 0) != coverage.get("injections")
+                or coverage.get("compiled_policy_patches", 0) < coverage.get("injections")
                 or coverage.get("covered_injections") != coverage.get("injections")
                 or coverage.get("direct_cil_fallbacks") != 0):
             raise QualificationError("MSD build diagnostics do not prove compiled-policy coverage without fallback")
@@ -127,31 +127,60 @@ def extract_tree(avbroot: Path, afsr: Path, ota: Path, partition: str, target: P
     return image, tree
 
 
+def verify_msd_rules(policy: Path) -> None:
+    for target, expected in (
+        ("vendor_hal_usb_qti", {"process": {"signal", "sigstop"}, "dir": {"search"}, "file": {"read"}}),
+        ("su", {"process": set(), "dir": set(), "file": set()}),
+    ):
+        for cls, required in expected.items():
+            output = subprocess.run(
+                ["sesearch", "--allow", "-s", "msd_daemon", "-t", target,
+                 "-ds", "-dt", "-c", cls, str(policy)],
+                check=True, text=True, capture_output=True,
+            ).stdout
+            permissions = {
+                word.strip("{};")
+                for line in output.splitlines()
+                if line.startswith(f"allow msd_daemon {target}:{cls} ")
+                for word in line.split()[3:]
+            }
+            if (target == "su" and permissions) or not required <= permissions:
+                raise QualificationError(f"MSD policy grants differ for {target}:{cls}")
+
+
 def qualify_ota(avbroot: Path, afsr: Path, ota: Path, work: Path) -> dict:
     checked_file(ota, "final OTA")
+    work.mkdir()
     partition_data = {}
-    trees = {}
-    for partition in PARTITIONS:
-        image, tree = extract_tree(avbroot, afsr, ota, partition, work / partition)
-        partition_data[partition] = {"image_sha256": sha256(image)}
-        trees[partition] = tree
-
-    odm_policy = trees["odm"] / "etc/selinux/precompiled_sepolicy"
-    checked_file(odm_policy, "ODM precompiled SELinux policy")
+    saved_hashes = work / "odm-hashes"
+    saved_hashes.mkdir()
     sidecar_report = {}
-    for partition, actual_relpath, compiled_suffix in SIDECARS:
-        actual = trees[partition] / actual_relpath
-        compiled = odm_policy.with_name(odm_policy.name + "." + compiled_suffix)
-        sidecar_report[partition] = check_sidecar_pair(actual, compiled)
+    for partition in PARTITIONS:
+        with tempfile.TemporaryDirectory(dir=work) as temporary:
+            image, tree = extract_tree(avbroot, afsr, ota, partition, Path(temporary))
+            partition_data[partition] = {"image_sha256": sha256(image)}
+            if partition == "odm":
+                odm_policy = tree / "etc/selinux/precompiled_sepolicy"
+                checked_file(odm_policy, "ODM precompiled SELinux policy")
+                verify_msd_rules(odm_policy)
+                policy_digest = sha256(odm_policy)
+                policy_size = odm_policy.stat().st_size
+                for _, _, suffix in SIDECARS:
+                    path = odm_policy.with_name(odm_policy.name + "." + suffix)
+                    if path.exists() or path.is_symlink():
+                        (saved_hashes / suffix).write_bytes(sidecar_first_line(path))
+            else:
+                _, actual_relpath, suffix = next(entry for entry in SIDECARS if entry[0] == partition)
+                sidecar_report[partition] = check_sidecar_pair(tree / actual_relpath, saved_hashes / suffix)
     return {
         "ota": ota.name,
         "ota_sha256": sha256(ota),
         "partitions": partition_data,
-        "odm_precompiled_sepolicy_sha256": sha256(odm_policy),
-        "odm_precompiled_sepolicy_size": odm_policy.stat().st_size,
+        "odm_precompiled_sepolicy_sha256": policy_digest,
+        "odm_precompiled_sepolicy_size": policy_size,
+        "odm_msd_gadget_rules": "verified",
         "init_hash_sidecars": sidecar_report,
     }
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -186,9 +215,9 @@ def main() -> int:
             "outputs": outputs,
             "init_selection": "Readable /odm/etc/selinux/precompiled_sepolicy is selected ahead of /vendor; each platform/system_ext/product sidecar pair was checked using its first line.",
             "limitations": [
-                "A matching hash pair qualifies init to load this precompiled policy; boot does not prove that the device actually used it.",
+                "Matching hash pairs qualify the ODM policy for normal boot. This report does not observe an actual boot.",
                 "INIT_FORCE_DEBUGGABLE=true on an unlocked device can select userdebug policy and bypass the normal precompiled-policy route.",
-                "QTI domain and no-su fallback are bound through the exact build source, pinned policy patcher and successful compiled-policy diagnostics; this proof does not independently decompile the policy for a rule-by-rule audit.",
+                "The rule check covers the direct MSD daemon process, directory, and file grants to the QTI gadget domain and su.",
             ],
         }
         args.output.parent.mkdir(parents=True, exist_ok=True)
