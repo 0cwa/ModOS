@@ -101,27 +101,29 @@ def validate_diagnostics(path: Path) -> dict:
     return report
 
 
-def resolve_tool(workdir: Path, tool: str) -> Path:
-    command = [sys.executable, "src/bootstrap_executable_tools.py", "--workdir", str(workdir), "resolve", tool]
-    try:
-        result = subprocess.run(command, check=True, text=True, capture_output=True)
-    except subprocess.CalledProcessError as exc:
-        raise QualificationError(f"could not resolve pinned {tool}: {exc.stderr}") from exc
-    return Path(result.stdout.strip())
+def run_tool(workdir: Path, tool: str, *arguments: str) -> None:
+    subprocess.run(
+        [sys.executable, "src/bootstrap_executable_tools.py", "--workdir", str(workdir),
+         "run", tool, "--", *arguments],
+        check=True,
+    )
 
 
-def extract_tree(avbroot: Path, afsr: Path, ota: Path, partition: str, target: Path) -> Path:
+def extract_tree(workdir: Path, ota: Path, partition: str, target: Path) -> tuple[Path, Path]:
     extracted = target / "partition-images"
     unpacked = target / "unpacked" / partition
     extracted.mkdir(parents=True)
     unpacked.mkdir(parents=True)
-    subprocess.run([str(avbroot), "ota", "extract", "--input", str(ota), "--directory", str(extracted), "--partition", partition], check=True)
+    run_tool(workdir, "avbroot", "ota", "extract", "--input", str(ota),
+             "--directory", str(extracted), "--partition", partition)
     image = extracted / f"{partition}.img"
     checked_file(image, f"{partition} partition image")
     raw = unpacked / "raw.img"
-    subprocess.run([str(avbroot), "avb", "unpack", "--quiet", "--input", str(image), "--output-info", str(unpacked / "avb.toml"), "--output-raw", str(raw)], check=True)
+    run_tool(workdir, "avbroot", "avb", "unpack", "--quiet", "--input", str(image),
+             "--output-info", str(unpacked / "avb.toml"), "--output-raw", str(raw))
     tree = unpacked / "tree"
-    subprocess.run([str(afsr), "unpack", "--input", str(raw), "--output-metadata", str(unpacked / "fs_metadata.toml"), "--output-tree", str(tree)], check=True)
+    run_tool(workdir, "afsr", "unpack", "--input", str(raw),
+             "--output-metadata", str(unpacked / "fs_metadata.toml"), "--output-tree", str(tree))
     if not tree.is_dir():
         raise QualificationError(f"{partition} filesystem tree was not produced")
     return image, tree
@@ -148,7 +150,7 @@ def verify_msd_rules(policy: Path) -> None:
                 raise QualificationError(f"MSD policy grants differ for {target}:{cls}")
 
 
-def qualify_ota(avbroot: Path, afsr: Path, ota: Path, work: Path) -> dict:
+def qualify_ota(workdir: Path, ota: Path, work: Path) -> dict:
     checked_file(ota, "final OTA")
     work.mkdir()
     partition_data = {}
@@ -157,7 +159,7 @@ def qualify_ota(avbroot: Path, afsr: Path, ota: Path, work: Path) -> dict:
     sidecar_report = {}
     for partition in PARTITIONS:
         with tempfile.TemporaryDirectory(dir=work) as temporary:
-            image, tree = extract_tree(avbroot, afsr, ota, partition, Path(temporary))
+            image, tree = extract_tree(workdir, ota, partition, Path(temporary))
             partition_data[partition] = {"image_sha256": sha256(image)}
             if partition == "odm":
                 odm_policy = tree / "etc/selinux/precompiled_sepolicy"
@@ -198,12 +200,11 @@ def main() -> int:
         if not re.fullmatch(r"[0-9a-f]{64}", args.patcher_sha256):
             raise QualificationError("compiled MSD policy patcher SHA-256 is missing or invalid")
         diagnostics = validate_diagnostics(args.diagnostics)
-        avbroot, afsr = resolve_tool(args.workdir, "avbroot"), resolve_tool(args.workdir, "afsr")
         with tempfile.TemporaryDirectory(prefix="pdx235-msd-output-policy-") as temporary:
             root = Path(temporary)
             outputs = []
             for label, ota in (("rootless", args.rootless), ("magisk", args.magisk)):
-                outputs.append({"flavor": label, **qualify_ota(avbroot, afsr, ota, root / label)})
+                outputs.append({"flavor": label, **qualify_ota(args.workdir, ota, root / label)})
         result = {
             "schema": "modos-pdx235-msd-output-policy-v1",
             "build_commit": args.build_commit,

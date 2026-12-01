@@ -18,6 +18,13 @@ ROOT = Path(__file__).resolve().parents[2]
 PROVENANCE = ROOT / "src/msd_policy/PROVENANCE.json"
 PATCH = ROOT / "src/msd_policy/msd-gadget-domain.patch"
 TOOLCHAIN = "1.98.1-x86_64-unknown-linux-gnu"
+COMPILER_ENVIRONMENT = frozenset({
+    "PATH", "LANG", "LC_ALL", "TMPDIR", "TMP", "TEMP",
+    "CARGO_HOME", "RUSTUP_HOME",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE",
+    "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+    "http_proxy", "https_proxy", "all_proxy", "no_proxy",
+})
 
 
 class BuildError(RuntimeError):
@@ -95,7 +102,8 @@ def build(
 
     target.mkdir(parents=True, exist_ok=True)
     cargo_target = target / "cargo"
-    env = os.environ.copy()
+    # Cargo runs dependency build scripts while the parent holds signing keys.
+    env = {name: os.environ[name] for name in COMPILER_ENVIRONMENT if name in os.environ}
     env["RUSTC"] = rustc
     env["CARGO_TARGET_DIR"] = str(cargo_target)
     env["LIBCLANG_PATH"] = str(libclang_path)
