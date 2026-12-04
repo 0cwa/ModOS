@@ -1,7 +1,7 @@
 {
   "version": 2,
   "full": {
-    "location_ota": "https://github.com/0cwa/ModOS/releases/download/20261127/pdx235-20261127-magisk-v30.7-c23211bc63c8ffaba3562617beef5fcf2df9060009e98e3f3f565eb05578db8d-7b41df3.zip",
-    "location_csig": "https://github.com/0cwa/ModOS/releases/download/20261127/pdx235-20261127-magisk-v30.7-c23211bc63c8ffaba3562617beef5fcf2df9060009e98e3f3f565eb05578db8d-7b41df3.zip.csig"
+    "location_ota": "https://github.com/0cwa/ModOS/releases/download/20261204/pdx235-20261204-magisk-v30.7-c23211bc63c8ffaba3562617beef5fcf2df9060009e98e3f3f565eb05578db8d-7b41df3.zip",
+    "location_csig": "https://github.com/0cwa/ModOS/releases/download/20261204/pdx235-20261204-magisk-v30.7-c23211bc63c8ffaba3562617beef5fcf2df9060009e98e3f3f565eb05578db8d-7b41df3.zip.csig"
   }
 }
