@@ -438,3 +438,28 @@ jobs:
             ${{ runner.temp }}/microg-companion-evidence/verification.json
           if-no-files-found: warn
           retention-days: 14
+
+  renovate_candidate_dry_run:
+    if: github.event_name == 'pull_request' && github.head_ref == 'verification/renovate-48-dry-run' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run upstream-aligned Renovate candidate read-only
+        uses: renovatebot/github-action@0f8f1d776438c9c3eac685549bef128e74fc332d # v48.0.2
+        with:
+          configurationFile: .github/renovate.json5
+          token: ${{ github.token }}
+        env:
+          LOG_LEVEL: info
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_DRY_RUN: full
+          RENOVATE_AUTOMERGE: 'false'
+          RENOVATE_REQUIRE_CONFIG: optional
