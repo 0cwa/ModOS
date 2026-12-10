@@ -288,6 +288,7 @@ function module_selection_fingerprint() {
   local microg_spoof_patch_adapter_digest="disabled"
   local microg_spoof_patch_cert_digest="disabled"
   local microg_spoof_patch_cert_path=""
+  local lineage_vold_adapter_digest="disabled"
   local adapter_extension_digest="disabled"
   local entry module
   local -A legacy_module_versions=(
@@ -307,6 +308,7 @@ function module_selection_fingerprint() {
     "oemunlockonboot:OEMUNLOCKONBOOT"
     "disable-system-updater:DISABLE_SYSTEM_UPDATER"
     "microg-spoof-patch:MICROG_SPOOF_PATCH"
+    "lineage-vold-exfat-timeout:LINEAGE_VOLD_EXFAT_TIMEOUT"
     "shizuku:SHIZUKU"
     "snatchlock:SNATCHLOCK"
     "fsck-sysfs-sepolicy:FSCK_SYSFS_SEPOLICY"
@@ -452,6 +454,17 @@ function module_selection_fingerprint() {
     }
   fi
 
+  if [[ "${ADDITIONALS[LINEAGE_VOLD_EXFAT_TIMEOUT]}" == 'true' ]]; then
+    if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
+      echo "Error: the vold exFAT timeout patch is supported only by the LineageOS profile." >&2
+      return 1
+    fi
+    lineage_vold_adapter_digest="$(_locked_input_digest src/lineage_vold.py)" || {
+      echo "Error: the vold exFAT timeout adapter is not clean and checked in." >&2
+      return 1
+    }
+  fi
+
   if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == 'true' ]]; then
     boot_animation_digest="$(_boot_animation_payload_digest)" || {
       echo "Error: enabled boot animation payload failed validation." >&2
@@ -462,6 +475,7 @@ function module_selection_fingerprint() {
   if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == 'true' ||
     "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" == 'true' ||
     "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ||
+    "${ADDITIONALS[LINEAGE_VOLD_EXFAT_TIMEOUT]}" == 'true' ||
     "${ADDITIONALS[SHIZUKU]}" == 'true' ||
     "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ||
@@ -539,6 +553,8 @@ function module_selection_fingerprint() {
   SELECTION_MODULE_MICROG_SPOOF_PATCH="${ADDITIONALS[MICROG_SPOOF_PATCH]}"
   SELECTION_MICROG_SPOOF_PATCH_ADAPTER_SHA256="${microg_spoof_patch_adapter_digest}"
   SELECTION_MICROG_SPOOF_PATCH_CERT_SHA256="${microg_spoof_patch_cert_digest}"
+  SELECTION_MODULE_LINEAGE_VOLD_EXFAT_TIMEOUT="${ADDITIONALS[LINEAGE_VOLD_EXFAT_TIMEOUT]}"
+  SELECTION_LINEAGE_VOLD_ADAPTER_SHA256="${lineage_vold_adapter_digest}"
   SELECTION_MODULE_SHIZUKU="${ADDITIONALS[SHIZUKU]}"
   SELECTION_SHIZUKU_LOCK_SHA256="${shizuku_lock_digest}"
   SELECTION_SHIZUKU_ADAPTER_SHA256="${shizuku_adapter_digest}"

@@ -237,6 +237,7 @@ function append_enabled_module_arguments() {
     "alterinstaller:ALTERINSTALLER"
     "disable-system-updater:DISABLE_SYSTEM_UPDATER"
     "microg-spoof-patch:MICROG_SPOOF_PATCH"
+    "lineage-vold-exfat-timeout:LINEAGE_VOLD_EXFAT_TIMEOUT"
     "boot-animation:BOOT_ANIMATION"
     "shizuku:SHIZUKU"
     "snatchlock:SNATCHLOCK"
@@ -285,6 +286,7 @@ function prepare_adapter_extension() {
   if [[ "${ADDITIONALS[BOOT_ANIMATION]}" != true &&
     "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" != true &&
     "${ADDITIONALS[MICROG_SPOOF_PATCH]}" != true &&
+    "${ADDITIONALS[LINEAGE_VOLD_EXFAT_TIMEOUT]:-false}" != true &&
     "${ADDITIONALS[SHIZUKU]}" != true &&
     "${ADDITIONALS[SNATCHLOCK]:-false}" != true &&
     "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" != true &&
@@ -383,6 +385,27 @@ function prepare_microg_spoof_patch_module() {
   export MODOS_BAKSMALI_JAR="${tools_dir}/baksmali-3.0.10-fat.jar"
   export MODOS_SMALI_JAR="${tools_dir}/smali-3.0.10-fat.jar"
   export MODOS_MICROG_SPOOF_API_LEVEL="${ROM_OTA_API_LEVEL}"
+}
+
+# Register the LineageOS vold exFAT timeout patch. It edits one instruction of
+# the OTA's own /system/bin/vold at injection time (see src/lineage_vold.py), so
+# there is no artifact to build, fetch or pin, and no Java or network tooling.
+function prepare_lineage_vold_exfat_timeout_module() {
+  if [[ "${ADDITIONALS[LINEAGE_VOLD_EXFAT_TIMEOUT]}" != 'true' ]]; then
+    return 0
+  fi
+  if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
+    echo "Error: the vold exFAT timeout patch is supported only for LineageOS." >&2
+    return 1
+  fi
+  if [[ ! -f src/lineage_vold.py || -L src/lineage_vold.py ]]; then
+    echo "Error: the reviewed vold adapter is unavailable." >&2
+    return 1
+  fi
+  mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
+  : >"${WORKDIR}/modules/lineage-vold-exfat-timeout.zip"
+  : >"${WORKDIR}/signatures/lineage-vold-exfat-timeout.zip.sig"
+  export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
 }
 
 # Register the local Shizuku adapter and fetch its digest-locked official APK.
@@ -984,6 +1007,10 @@ function patch_ota_with_source() {
     fi
     if [[ "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ]] &&
       ! prepare_microg_spoof_patch_module "${my_avbroot_setup}"; then
+      return 1
+    fi
+    if [[ "${ADDITIONALS[LINEAGE_VOLD_EXFAT_TIMEOUT]}" == 'true' ]] &&
+      ! prepare_lineage_vold_exfat_timeout_module "${my_avbroot_setup}"; then
       return 1
     fi
     if [[ "${ADDITIONALS[SHIZUKU]}" == 'true' ]] &&
