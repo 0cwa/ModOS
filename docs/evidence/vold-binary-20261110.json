@@ -52,7 +52,7 @@
     "full_avbroot_verification_exit_status": 1,
     "full_avbroot_verification_passed": false,
     "metadata_url": "https://download.lineageos.org/api/v2/devices/pdx235/builds",
-    "official_api_and_download_sha256": "3104003df66aa467fd2e50912dd21f966ce078ae6ef0b2c760129555900adaa8",
+    "download_sha256": "3104003df66aa467fd2e50912dd21f966ce078ae6ef0b2c760129555900adaa8",
     "ota_size": 1270008261,
     "ota_url": "https://mirrorbits.lineageos.org/full/pdx235/20261106/lineage-24.0-20261106-nightly-pdx235-signed.zip",
     "partition_hashes_and_avb_signatures_verified": true,
