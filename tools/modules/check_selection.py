@@ -33,7 +33,7 @@ SOURCES = (
     'src/msd_policy/PROVENANCE.json',
     'src/msd_policy/msd-gadget-domain.patch',
     'tools/modules/build_msd_policy_patcher.py',
-    'src/exfatprogs_fsck.py',
+    'src/exfatprogs_fsck.py', 'src/lineage_vold.py',
 )
 # Policy switches and legacy configuration keys have no module routing.
 POLICY_KEYS = {'root', 'compatible_sepolicy_patching', 'fdroid_privileged_extension'}

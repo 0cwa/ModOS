@@ -199,6 +199,8 @@ jobs:
           python3 tests/microg_spoof_patch_test.py
           bash tests/microg_spoof_patch_registration_test.sh
           bash tests/microg_companion_build_test.sh
+          python3 tests/lineage_vold_test.py
+          bash tests/lineage_vold_registration_test.sh
           bash tests/secrets_scan_test.sh
           bash tests/verifier_test.sh
 
@@ -215,7 +217,8 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       (startsWith(github.head_ref, 'integration/') ||
-       github.head_ref == 'feature/lineage24-care-map-qualification-20261015')
+       github.head_ref == 'feature/lineage24-care-map-qualification-20261015' ||
+       github.head_ref == 'feat/vold-exfat-timeout-binary-patch')
     permissions:
       contents: read
     uses: ./.github/workflows/build-rom.yml
@@ -229,6 +232,9 @@ jobs:
       compatible-sepolicy-patching: true
       allow-unauthorized-adb: false
       microg: true
+      # The vold PR exercises both patches in the same verified OTA pair.
+      microg-spoof-patch: ${{ (github.head_ref == 'feat/vold-exfat-timeout-binary-patch' || github.head_ref == 'integration/verify-vold-exfat-timeout') }}
+      lineage-vold-exfat-timeout: ${{ (github.head_ref == 'feat/vold-exfat-timeout-binary-patch' || github.head_ref == 'integration/verify-vold-exfat-timeout') }}
       bcr: true
       # MSD qualification branches exercise the QTI and exFAT policy paths together.
       msd: ${{ startsWith(github.head_ref, 'integration/pdx235-msd') }}
