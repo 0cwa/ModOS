@@ -36,8 +36,8 @@ establish physical-device compatibility.
 | Vendored sepatch closure | A read-only query checks the exact allow bit after policy serialization. | Replace the local delta when upstream supplies equivalent read-only validation. Retain source provenance and licenses while it is vendored. |
 
 The native contract pins helper
-`2e342a96f2d7dcc0e7ec805392555974797dbfc7`, which combines the deployed Companion signer with native adapter
-support. Both changes descend from the repaired helper commit `b553f46a9b94fff3960617830b6072b0f8b054b5`. The intervening
+`f99728a69212f7408974e05bdd30c6adb809ec74`, which updates the official microG release on top of
+`2e342a96f2d7dcc0e7ec805392555974797dbfc7` without changing the existing optional Companion signer or native adapters. These changes descend from the repaired helper commit `b553f46a9b94fff3960617830b6072b0f8b054b5`. The intervening
 helper changes add the extension interface, native release URL, source-byte
 loading hardening, and structured locked-adapter results; legacy module argument
 order and default update-info behavior remain covered by helper tests. The helper

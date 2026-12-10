@@ -355,9 +355,10 @@ required while the option is disabled.
 ### microG on LineageOS
 
 Set `'ADDITIONALS[MICROG]' = true` for an opt-in LineageOS build. The pinned
-helper supplies the reviewed microG `v0.3.17.252432` lock and adapter: Services
-(`com.google.android.gms`, versionCode `252432034`) plus Companion
-(`com.android.vending`, versionCode `84022634`).
+helper supplies the reviewed microG `v0.3.18.252432` lock and adapter: Services
+(`com.google.android.gms`, versionCode `252432036`) plus Companion
+(`com.android.vending`, versionCode `84022636`). This official release includes the
+[Android 17 native-library loading fix](https://github.com/microg/GmsCore/pull/3883).
 
 Before OTA unpacking, the helper's generic locked-artifact path verifies exact
 size, SHA-256, package/version identity, and the official microG APK signer.
@@ -371,7 +372,7 @@ opinionated microG preference defaults are not bundled.
 
 microG remains default-off for manual builds; scheduled pdx235 builds select it
 explicitly at the owner's request. Publication remains quarantined pending physical
-the remaining self-check/account, FCM, location, and Custota OTA-persistence
+self-check/account, FCM, location, and Custota OTA-persistence
 validation. The same prepared microG product image works for both
 rootless and Magisk outputs when selected.
 
