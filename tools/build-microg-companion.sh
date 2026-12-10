@@ -110,7 +110,8 @@ case "${output}/" in
 esac
 
 if [[ -z "${release}" ]]; then
-  release="$(sed -n 's/^VERSION\[MICROG\]="\(v[0-9.]*\)".*/\1/p' "${repo_root}/src/declarations.sh")"
+  # The independently signed Companion keeps its own reviewed source release.
+  release="${reviewed_release}"
 fi
 [[ "${release}" =~ ^v[0-9]+(\.[0-9]+)+$ ]] || die "unrecognized microG release tag: ${release:-<empty>}"
 [[ "${release}" == "${reviewed_release}" ]] || die "microG release has no reviewed source pin: ${release}"
