@@ -283,6 +283,33 @@ PY
     fail "dark boot-animation payload did not change the fingerprint"
 )
 
+test_pdx235_msd_policy_inputs_change_only_that_selection_identity() (
+  local baseline enabled changed_digest
+  load_contract
+  set_selection_fixture
+  module_selection_fingerprint >/dev/null
+  baseline="$(selection_variant_fingerprint)"
+
+  SELECTION_MSD_PDX235_POLICY_ENABLED=true
+  SELECTION_MSD_PDX235_POLICY_SHA256="$(printf 'a%.0s' {1..64})"
+  enabled="$(selection_variant_fingerprint)"
+  [[ "${enabled}" != "${baseline}" ]] ||
+    fail 'pdx235 MSD policy patch identity did not change the selection'
+  grep -qx "msd_pdx235_policy_sha256=${SELECTION_MSD_PDX235_POLICY_SHA256}" \
+    <<<"$(selection_variant_manifest)" ||
+    fail 'pdx235 MSD policy digest was not serialized'
+
+  SELECTION_MSD_PDX235_POLICY_SHA256="$(printf 'b%.0s' {1..64})"
+  changed_digest="$(selection_variant_fingerprint)"
+  [[ "${changed_digest}" != "${enabled}" ]] ||
+    fail 'changed pdx235 MSD policy inputs reused the previous selection'
+
+  SELECTION_MSD_PDX235_POLICY_ENABLED=false
+  SELECTION_MSD_PDX235_POLICY_SHA256=disabled
+  assert_equals "${baseline}" "$(selection_variant_fingerprint)" \
+    'disabled pdx235 MSD policy route must preserve its existing identity'
+)
+
 test_executable_lock_is_required_and_fingerprinted() (
   local fixture_repo="${TEST_ROOT}/executable-lock-contract"
   local baseline updated
@@ -292,10 +319,13 @@ test_executable_lock_is_required_and_fingerprinted() (
   mkdir -p "${fixture_repo}/locks" "${fixture_repo}/src"
   cp locks/executable-tools-v1.json "${fixture_repo}/locks/"
   cp src/build_diagnostics.py "${fixture_repo}/src/"
+  mkdir -p "${fixture_repo}/tools/modules"
+  cp tools/modules/build_adapter_extension.py tools/modules/adapter_extension.json \
+    tools/modules/compose_locked_inputs.py "${fixture_repo}/tools/modules/"
   git -C "${fixture_repo}" init -q
   git -C "${fixture_repo}" config user.email fixture@example.invalid
   git -C "${fixture_repo}" config user.name fixture
-  git -C "${fixture_repo}" add locks/executable-tools-v1.json src/build_diagnostics.py
+  git -C "${fixture_repo}" add locks/executable-tools-v1.json src/build_diagnostics.py tools/modules
   git -C "${fixture_repo}" commit -q -m 'Original executable lock'
   cd "${fixture_repo}"
 
@@ -459,6 +489,44 @@ test_bcr_family_policy_and_effective_identity() (
   done
 )
 
+test_snatchlock_pilot_identity() (
+  load_contract
+  set_selection_fixture
+  OUTPUT_SCOPE=local-unpublished
+  local disabled enabled
+
+  disabled="$(fingerprint)"
+  module_selection_fingerprint >/dev/null
+  if grep -q 'snatchlock' <<<"$(selection_variant_manifest)"; then
+    fail "a disabled SnatchLock pilot changed the selection manifest"
+  fi
+
+  _locked_input_digest() {
+    sha256sum "${1}" | cut -d ' ' -f 1
+  }
+  ADDITIONALS[SNATCHLOCK]=true
+  enabled="$(fingerprint)"
+  [[ "${enabled}" != "${disabled}" ]] || fail "SnatchLock is missing from the fingerprint"
+  module_selection_fingerprint >/dev/null
+  local manifest
+  manifest="$(selection_variant_manifest)"
+  grep -Fxq 'module.snatchlock=true' <<<"${manifest}" || fail "SnatchLock is missing from the manifest"
+  local field
+  for field in SELECTION_SNATCHLOCK_LOCK_SHA256 SELECTION_SNATCHLOCK_ADAPTER_SHA256; do
+    (
+      unset "${field}"
+      if selection_variant_fingerprint >/dev/null 2>&1; then
+        fail "enabled SnatchLock accepted a missing ${field}"
+      fi
+    )
+  done
+
+  OUTPUT_SCOPE=published
+  if module_selection_fingerprint >/dev/null 2>&1; then
+    fail "SnatchLock identity accepted published output"
+  fi
+)
+
 test_shizuku_selection_follows_supported_rom_profiles() (
   local profile family device
   local -a cases=(
@@ -470,11 +538,17 @@ test_shizuku_selection_follows_supported_rom_profiles() (
 
   load_contract
   set_selection_fixture
+  # Keep the Shizuku profile contract independent of pdx235's opt-in MSD
+  # policy toolchain identity, which has its own focused fingerprint test.
+  ADDITIONALS[MSD]="false"
   _locked_input_digest() {
     [[ "${1}" == "locks/shizuku-v13.6.0.json" ||
       "${1}" == "src/shizuku.py" ||
       "${1}" == "locks/executable-tools-v1.json" ||
-      "${1}" == "src/build_diagnostics.py" ]] || return 1
+      "${1}" == "src/build_diagnostics.py" ||
+      "${1}" == "tools/modules/build_adapter_extension.py" ||
+      "${1}" == "tools/modules/adapter_extension.json" ||
+      "${1}" == "tools/modules/compose_locked_inputs.py" ]] || return 1
     printf '%064d\n' 0
   }
   ADDITIONALS[SHIZUKU]="true"
@@ -492,10 +566,12 @@ test_shizuku_selection_follows_supported_rom_profiles() (
       "Shizuku selection mode for ${family}/${device}"
   done
 
-  ROOT_MODE="both"
-  if module_selection_fingerprint >/dev/null 2>&1; then
-    fail "Shizuku selection unexpectedly accepted shared rootless/Magisk mode"
-  fi
+  for ROOT_MODE in magisk both; do
+    module_selection_fingerprint >/dev/null ||
+      fail "Shizuku selection rejected ${ROOT_MODE}"
+    assert_equals "rootless" "${SELECTION_SHIZUKU_ROOT_MODE}" \
+      "Shizuku identity must reflect shell startup for ${ROOT_MODE}"
+  done
 )
 
 test_shizuku_adapter_is_required_and_fingerprinted_only_when_enabled() (
@@ -508,10 +584,13 @@ test_shizuku_adapter_is_required_and_fingerprinted_only_when_enabled() (
   mkdir -p "${fixture_repo}/locks" "${fixture_repo}/src"
   cp locks/executable-tools-v1.json locks/shizuku-v13.6.0.json "${fixture_repo}/locks/"
   cp src/shizuku.py src/build_diagnostics.py "${fixture_repo}/src/"
+  mkdir -p "${fixture_repo}/tools/modules"
+  cp tools/modules/build_adapter_extension.py tools/modules/adapter_extension.json \
+    tools/modules/compose_locked_inputs.py "${fixture_repo}/tools/modules/"
   git -C "${fixture_repo}" init -q
   git -C "${fixture_repo}" config user.email fixture@example.invalid
   git -C "${fixture_repo}" config user.name fixture
-  git -C "${fixture_repo}" add locks src
+  git -C "${fixture_repo}" add locks src tools/modules
   git -C "${fixture_repo}" commit -q -m 'Original Shizuku adapter'
   cd "${fixture_repo}"
 
@@ -666,16 +745,13 @@ test_output_policy() (
     fail "legacy profile rejected publication evidence gate"
 
   ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]="true"
-  enforce_output_policy local-unpublished >/dev/null ||
-    fail "F-Droid profile rejected local-unpublished output"
-  for scope in private shared published; do
-    if enforce_output_policy "${scope}" >/dev/null 2>&1; then
-      fail "F-Droid profile unexpectedly allowed ${scope} output"
-    fi
-  done
-  if enforce_publication_evidence published >/dev/null 2>&1; then
-    fail "F-Droid profile unexpectedly passed publication evidence gate"
+  if apply_rom_module_policy >/dev/null 2>&1; then
+    fail "retired F-Droid selection was accepted"
   fi
+  if enforce_publication_evidence published >/dev/null 2>&1; then
+    fail "retired F-Droid selection passed the publication gate"
+  fi
+  ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]="false"
 
   if enforce_output_policy unknown-scope >/dev/null 2>&1; then
     fail "unknown output scope unexpectedly passed policy enforcement"
@@ -746,6 +822,93 @@ test_official_key_extraction_rejects_missing_root_key() (
   fi
 )
 
+test_microg_spoof_patch_is_lineage_only_and_fingerprinted_when_enabled() (
+  local fixture_repo="${TEST_ROOT}/microg-spoof-contract"
+  local disabled enabled cert_changed manifest cert_digest adapter_digest
+  local cert_one="${TEST_ROOT}/spoof-cert-one.pem"
+  local cert_two="${TEST_ROOT}/spoof-cert-two.pem"
+
+  python3 - "${cert_one}" "${cert_two}" <<'PY'
+import base64, sys
+for path, fill in zip(sys.argv[1:], (1, 2)):
+    der = b"\x30\x82\x01\x00" + bytes([fill]) * 512
+    open(path, "w").write(
+        "-----BEGIN CERTIFICATE-----\n"
+        + base64.b64encode(der).decode()
+        + "\n-----END CERTIFICATE-----\n"
+    )
+PY
+
+  load_contract
+  set_selection_fixture
+  ROM_FAMILY="lineageos"
+  resolve_rom_profile
+  ROOT_MODE="rootless"
+  mkdir -p "${fixture_repo}/locks" "${fixture_repo}/src" "${fixture_repo}/tools/modules"
+  cp locks/executable-tools-v1.json "${fixture_repo}/locks/"
+  cp src/build_diagnostics.py src/microg_spoof_patch.py "${fixture_repo}/src/"
+  cp tools/modules/build_adapter_extension.py tools/modules/adapter_extension.json \
+    tools/modules/compose_locked_inputs.py "${fixture_repo}/tools/modules/"
+  git -C "${fixture_repo}" init -q
+  git -C "${fixture_repo}" config user.email fixture@example.invalid
+  git -C "${fixture_repo}" config user.name fixture
+  git -C "${fixture_repo}" add locks src tools/modules
+  git -C "${fixture_repo}" commit -q -m 'Original signer patch adapter'
+  cd "${fixture_repo}"
+
+  disabled="$(fingerprint)"
+  module_selection_fingerprint >/dev/null
+  unset SELECTION_MICROG_SPOOF_PATCH_ADAPTER_SHA256 SELECTION_MICROG_SPOOF_PATCH_CERT_SHA256
+  assert_equals "${disabled}" "$(selection_variant_fingerprint)" \
+    "disabled signer patch must not require its identity fields"
+  manifest="$(selection_variant_manifest)"
+  if grep -q 'microg.spoof.patch' <<<"${manifest}"; then
+    fail "disabled signer patch changed the serialized selection contract"
+  fi
+
+  ADDITIONALS[MICROG_SPOOF_PATCH]="true"
+  MICROG_COMPANION_CERT="${cert_one}"
+  if module_selection_fingerprint >/dev/null 2>&1; then
+    fail "the signer patch unexpectedly worked without microG"
+  fi
+  ADDITIONALS[MICROG]="true"
+  enabled="$(fingerprint)"
+  [[ "${enabled}" != "${disabled}" ]] ||
+    fail "enabling the signer patch did not change the fingerprint"
+  module_selection_fingerprint >/dev/null
+  adapter_digest="$(sha256sum src/microg_spoof_patch.py | awk '{print $1}')"
+  assert_equals "${adapter_digest}" "${SELECTION_MICROG_SPOOF_PATCH_ADAPTER_SHA256}" \
+    "signer patch must bind its actual adapter bytes"
+  cert_digest="$(python3 src/microg_spoof_patch.py check-cert "${cert_one}")"
+  assert_equals "${cert_digest}" "${SELECTION_MICROG_SPOOF_PATCH_CERT_SHA256}" \
+    "signer patch must bind the trusted certificate"
+  manifest="$(selection_variant_manifest)"
+  grep -qx "microg_spoof_patch_cert_sha256=${cert_digest}" <<<"${manifest}" ||
+    fail "enabled signer patch did not serialize its certificate digest"
+
+  MICROG_COMPANION_CERT="${cert_two}"
+  cert_changed="$(fingerprint)"
+  [[ "${cert_changed}" != "${enabled}" ]] ||
+    fail "changing the trusted certificate did not change the fingerprint"
+
+  MICROG_COMPANION_CERT="${TEST_ROOT}/missing-cert.pem"
+  if module_selection_fingerprint >/dev/null 2>&1; then
+    fail "a missing signer certificate was unexpectedly accepted"
+  fi
+
+  MICROG_COMPANION_CERT="${cert_one}"
+  SELECTION_MICROG_SPOOF_PATCH_CERT_SHA256=invalid
+  if selection_variant_fingerprint >/dev/null 2>&1; then
+    fail "an invalid certificate identity was unexpectedly accepted"
+  fi
+
+  ROM_FAMILY="grapheneos"
+  resolve_rom_profile
+  if module_selection_fingerprint >/dev/null 2>&1; then
+    fail "GrapheneOS unexpectedly accepted the microG signer patch"
+  fi
+)
+
 test_official_key_extraction_uses_root_vbmeta_only
 test_official_key_extraction_rejects_missing_root_key
 test_profiles_are_stable
@@ -753,10 +916,13 @@ test_magisk_compatibility_defaults
 test_unknown_rom_fails_closed
 test_invalid_compatible_sepolicy_fails_closed
 test_selection_fingerprint
+test_pdx235_msd_policy_inputs_change_only_that_selection_identity
 test_executable_lock_is_required_and_fingerprinted
 test_selected_legacy_module_versions_are_fingerprinted
+test_snatchlock_pilot_identity
 test_shizuku_selection_follows_supported_rom_profiles
 test_shizuku_adapter_is_required_and_fingerprinted_only_when_enabled
+test_microg_spoof_patch_is_lineage_only_and_fingerprinted_when_enabled
 test_bcr_family_policy_and_effective_identity
 test_fsck_sysfs_sepolicy_is_pdx235_scoped_and_fingerprinted
 test_grapheneos_rejects_pdx235_fsck_modules

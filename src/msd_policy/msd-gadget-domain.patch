@@ -1,0 +1,23 @@
+diff --git a/msd-tool/src/sepatch.rs b/msd-tool/src/sepatch.rs
+index abdca04..58fdd88 100644
+--- a/msd-tool/src/sepatch.rs
++++ b/msd-tool/src/sepatch.rs
+@@ -125,5 +125,8 @@ pub fn subcommand_sepatch(cli: &SepatchCli) -> Result<()> {
+-    // Allow us to run an arbitrary process as a fake "HAL" in the emulator.
+-    let t_hal_usb_gadget_impl = t!("hal_usb_gadget_impl").or_else(|e| {
+-        eprintln!("{e}; allowing fake HAL running in su context for debugging");
+-        t!("su")
+-    })?;
++    // The policy tool must never give its signal or /proc access rules to an
++    // unrelated SELinux domain. This build supports the stock MSD target and
++    // the Qualcomm gadget domain observed on pdx235.
++    let gadget_domain = cli.gadget_domain.as_deref().unwrap_or("hal_usb_gadget_impl");
++    if !matches!(gadget_domain, "hal_usb_gadget_impl" | "vendor_hal_usb_qti") {
++        bail!("Unsupported USB gadget HAL domain: {gadget_domain}");
++    }
++    let t_hal_usb_gadget_impl = t!(gadget_domain)?;
+@@ -555,0 +559,4 @@ pub struct SepatchCli {
++    /// SELinux domain of the USB gadget HAL process.
++    #[arg(long)]
++    gadget_domain: Option<String>,
++

@@ -22,8 +22,7 @@ compatibility boundaries and the upstream changes that would let us remove them.
 - [AlterInstaller](https://github.com/chenxiaolong/AlterInstaller)
 - Optional Magisk using the repository selected by the build
 - Custom boot animation enabled by default (opt-out available)
-- Optional locked F-Droid Privileged Extension integration (default-off)
-- Optional Shizuku with an init-managed rootless boot service (no wireless debugging)
+- Shizuku with an init-managed shell service (no wireless debugging)
 
 > [!NOTE]
 >
@@ -49,12 +48,12 @@ emulator `su` fallback fail the build before publication. Passing verification
 does not establish physical-device behavior. See [diagnostic policy and MSD
 qualification](docs/build-diagnostics.md).
 
-MSD remains enabled in the GrapheneOS shiba preset. It is temporarily disabled
-in the LineageOS pdx235 preset and manual LineageOS workflow defaults. Explicit
-MSD selections still undergo the fallback guard; an alternative HAL domain is
-never guessed from its name. The read-only pdx235 module audit can observe the
-running gadget HAL label when MSD is selected, while export/unexport and USB
-recovery remain on-device acceptance checks.
+MSD remains enabled in the GrapheneOS shiba preset and disabled in the LineageOS
+pdx235 schedule and manual defaults. An explicit pdx235 selection uses the
+reviewed MSD v2.6 payload with a source-built policy tool targeting the observed
+`vendor_hal_usb_qti` domain. That policy proof does not establish working
+export/unexport or USB recovery; keep scheduled MSD off pending device
+acceptance.
 
 ## BCR selection
 
@@ -321,7 +320,7 @@ Local runs generate the patched OTA but do not publish release assets or update 
 
 The optional `exfatprogs-fsck` build input defaults to false. When selected for
 LineageOS `pdx235`, ModOS fetches the locked official Termux `exfatprogs`
-1.4.3 aarch64 package, extracts only `fsck.exfat` without running package
+1.4.5 aarch64 package, extracts only `fsck.exfat` without running package
 scripts, checks its Android ELF ABI and hashes, and replaces the existing
 `/system/bin/fsck.exfat` file in the system image. The package's Termux-only
 RUNPATH is rewritten to `/system/lib64`. The selection identity includes the
@@ -334,8 +333,8 @@ The binary was built for Android API 24 and has only `libc.so` as a dynamic
 dependency. The SELinux label is preserved, while execution-domain compatibility
 and device runtime behavior remain unverified. We have not established whether
 the replacement completes SD card verification within vold's timeout. The option
-is rejected for other ROM families and devices and remains disabled in scheduled
-builds. Published builds with this option attach a deterministic,
+is enabled on the `pdx235` schedule and rejected for other devices and ROMs.
+Published builds with this option attach a deterministic,
 content-addressed corresponding-source bundle for the GPL-2.0 binary before
 uploading OTA assets. The bundle includes the exact locked upstream archive, pinned Termux
 recipe, the pinned build-control script closure, ModOS adapter, provenance and
@@ -344,8 +343,11 @@ include the full Termux repository, build toolchain, or dependency archives,
 so it does not claim full binary reproducibility. New releases remain drafts until the uploaded source bundle is
 downloaded and hash-verified; existing releases receive the source asset before
 any new OTA assets. Local-unpublished builds do not require source publication.
-The recorded signed APT metadata is audit provenance; builds verify the lock's
-package URL, size, and SHA-256, but do not repeat the APT signature check.
+CI verifies the retained [Termux APT snapshot](locks/evidence/exfatprogs-termux)
+against the reviewed autobuild signing key. Builds verify the locked package
+URL, size, and SHA-256 without depending on the rolling APT index. The
+[refresh procedure](docs/exfatprogs-termux-lock.md) covers the package and its
+corresponding source.
 
 ### Custom boot animation (enabled by default)
 
@@ -391,25 +393,127 @@ helper pin and compatibility manifests. CI rejects a release selector without
 its matching helper lock. See the helper
 [lock update procedure](https://github.com/0cwa/my-avbroot-setup/blob/master/docs/microg.md).
 
-### Shizuku module
+### microG Companion signer patch (LineageOS)
 
-To patch Shizuku into the system image with automatic startup and no USB or
-wireless debugging requirement, select it in the existing `[build]` section
-of `env.toml`:
+LineageOS only spoofs signatures for `com.android.vending` and
+`com.google.android.gms` when they carry the official microG certificate, a
+constant compiled into `framework.jar` (`MicrogUtils.REAL_SIGNATURE`). Nothing
+in a ROM overlay or config can add another signer. A Companion APK built from
+source and signed with your own key therefore loses spoofing.
 
-```toml
-[build]
-ROOT_MODE = "rootless"
-'ADDITIONALS[SHIZUKU]' = true
+Set `'ADDITIONALS[MICROG_SPOOF_PATCH]' = true` (LineageOS only, default off) to
+patch `/system/framework/services.jar` in the system image so that
+`com.android.vending` signed with **one additional certificate** is accepted as
+well. The official microG certificate stays accepted and `com.google.android.gms`
+is not extended. The patch redirects the two services-side call sites
+(`ComputerEngine.generatePackageInfo` and `AppsFilterImpl`) to a small helper
+class that first asks the stock `MicrogUtils` and only then checks your
+certificate. `framework.jar` is left alone: it is part of the boot image, so
+editing it would invalidate that image.
+
+* Put the **public** signer certificate (PEM or DER) at
+  `custom/microg-companion-signer/cert.pem`, or point `MICROG_COMPANION_CERT`
+  at it. Never place a private key or keystore there. Its SHA-256 and the adapter
+  bytes are part of the build identity. The certificate must match the Companion
+  signer in the selected helper lock; a mismatch stops artifact acquisition.
+  Shipping a build signed with another key requires a reviewed helper lock and
+  adapter identity update as well as its matching certificate.
+* Java is required. baksmali and smali 3.0.10 are downloaded from the official
+  release and verified against pinned SHA-256 digests.
+* The build fails closed if either call site is not found exactly once, so a
+  Lineage release that changes the code is refused rather than half-patched.
+* The stock `services.odex`/`vdex`/`art` no longer match and are removed; ART
+  recompiles from the jar, so the first boot after an update can be slower.
+* It requires `ADDITIONALS[MICROG]`. With both enabled, the locked microG module
+  installs ModOS's own Companion build (the helper's
+  `locks/microg-<release>-modos.json`: the same release plus the billing fix
+  below, signed with the ModOS key, hosted as a release asset of the helper
+  repository) instead of the official one. Services stays the official APK, and
+  the helper accepts exactly two Companion identities (official, or the ModOS
+  signer with its own version code).
+* Scheduled pdx235 builds preserve the already-published ModOS Companion and
+  enable this patch. Other builds keep the default off; the manual Lineage
+  workflow also exposes the selection.
+
+#### Building the patched Companion
+
+`patches/microg/` holds ModOS's patches for the Companion. The first one fixes
+Signal's "Signal Login" purchase showing "Unavailable": the Play Billing Library
+passes list-valued flags such as `PRODUCT_TYPES_TO_RETURN_MULTIPLE_OFFERS`, and
+microG sent them as the single string `"[subs, inapp]"` instead of a list.
+
+`tools/build-microg-companion.sh` checks the reviewed microG release tag against
+source commit `32bc8954ff872d0e1a05ddfae81561b6dbecef69`, applies those patches
+with deterministic commit dates, builds the Companion and signs it with your
+key. An unreviewed release or moved tag stops the build. The password is read
+only from a file you pass with `--pass-file`; that file must have no group or
+other-user permissions:
+
+```sh
+tools/build-microg-companion.sh \
+  --keystore .keys/microg-test/keystore.p12 --alias modos-microg-test \
+  --pass-file .keys/microg-test/keystore.pass
 ```
 
-The GrapheneOS single-device/multi-device and LineageOS manual workflows also
-expose the `shizuku` input. Select `root-mode: rootless` for the system-managed
-service. Shizuku remains default-off, including in scheduled builds.
+It needs git, Python 3, JDK 17+ and an Android SDK (`ANDROID_HOME`, platform 35 and
+build-tools 35.0.0 with licenses you have accepted). Output goes to
+`<git dir>/tmp/microg-companion` with a `build-record.txt` naming the source
+base and patched source commits, source tree, patch digests and signer. Build
+scratch is isolated; a failed build preserves the previous verified output.
+The result is signed with your key, not the
+official microG key, so it is only useful on a ROM built with
+`MICROG_SPOOF_PATCH`. Keep keystores in `.keys/` (gitignored), never in the tree.
+
+A fresh [November 10 hosted source build](docs/evidence/microg-companion-build-20261110.json)
+passed with Java 17, SDK 35 and the reviewed source plus billing patch. It
+produced `com.android.vending` versionCode `84022635`, versionName
+`0.3.17.40226-1 (676edb5)`. CI verified its release manifest, alignment, digest
+and fresh disposable signer, and retained only logs and receipts. The test APK
+and private key were deleted. This closes the source compilation check; device
+boot, signer migration, restricted spoofing and live billing still need device
+acceptance.
+
+The original PR author reports disassembly, reassembly and ART dex2oat
+verification (including soft failures) against a real LineageOS 24.0 (Android 17)
+`services.jar`. The automated checks do not establish boot, restricted
+spoofing, an upgrade from the official
+Companion signer, or live Play billing. Confirm the installed Companion signer,
+microG self-check and Signal purchase screen on a device. Loading prices does
+not require making a purchase.
+
+The [November 10 manual build](https://github.com/0cwa/ModOS/actions/runs/42754348737)
+at `d349d72382babd0bdb91a1fce7665d7f94f444f3` already published rootless and
+Magisk OTAs with the ModOS Companion into the canonical pdx235 update feeds.
+The pdx235 schedule preserves that signer selection. Disabling this module
+would select the official Companion and change the installed package's signer;
+such a transition requires an explicit migration review. Successful OTA
+publication is separate from physical-device or billing acceptance.
+
+An independent [November 10 offline patch check](docs/evidence/microg-companion-services-20261110.json)
+used the real November 6 pdx235 `services.jar`: only `classes2.dex` changed,
+DEX 039 and ZIP integrity/alignment were preserved, and re-disassembly showed
+the two intended redirects and new helper. The remaining differences were one
+equivalent jumbo string instruction with adjusted branch labels and omitted
+explicit default field initializers. That check did not run ART or boot a device.
+Whole-file and payload authentication completed for the source OTA, but its
+separate care-map check failed; no OTA acceptance or production-gate exception
+is implied by the extracted-file test.
+
+### Shizuku module
+
+Shizuku is enabled by default for the scheduled GrapheneOS Pixel 8 (`shiba`)
+and LineageOS `pdx235` pairs, the local `shiba` configuration, and the
+single-device GrapheneOS `shiba` and LineageOS manual workflow defaults.
+GrapheneOS builds with Shizuku require [reviewed source OTA signing pins](docs/grapheneos-source-ota-trust.md),
+currently available for `shiba`. For another GrapheneOS device, turn off the
+`shizuku` workflow input or set `'ADDITIONALS[SHIZUKU]' = false` in `env.toml`.
+
+For local Shizuku builds, put Android SDK `apksigner` and `apkanalyzer` on
+`PATH` so the pinned helper can verify the APK.
 
 #### Startup and permissions
 
-The rootless module installs the official Shizuku manager and server from the
+The module installs the official Shizuku manager and server from the
 [locked v13.6.0 APK](locks/shizuku-v13.6.0.json). Android init starts the server
 after `sys.boot_completed=1` on every boot and supervises it with a ten-second
 restart interval. The launcher executes `app_process` in the foreground using
@@ -428,7 +532,7 @@ regular product app, and clients still need the user's normal per-app Shizuku
 approval. The manager may call this mode “ADB” because of the server's UID;
 the service does not depend on an ADB connection or enabled debugging.
 
-For this rootless mode, `/product/etc/sysconfig/modos-shizuku.xml` disables the
+The file `/product/etc/sysconfig/modos-shizuku.xml` disables the
 official manager's boot receiver by default, using its fully qualified
 component name.
 That receiver can otherwise [turn USB and wireless debugging on](https://github.com/RikkaApps/Shizuku/blob/v13.6.0/manager/src/main/java/moe/shizuku/manager/receiver/BootCompleteReceiver.kt)
@@ -439,7 +543,7 @@ permissions; its Stop action is temporary because init restarts the server.
 To remove automatic startup, rebuild the OTA with the module disabled.
 
 **When upgrading an existing Shizuku installation, turn off Shizuku's own
-Start on boot setting and leave it off in rootless mode.** Android preserves
+Start on boot setting and leave it off.** Android preserves
 explicit per-user component settings ahead of the image's default override.
 The official manager's switch may also appear on when Android is using the
 disabled default; explicitly switching it off records the intended state.
@@ -454,11 +558,9 @@ image version, so update them together through the APK lock and a rebuilt OTA.
 The adapter's SHA-256 also participates in Shizuku-enabled build fingerprints,
 so boot-service fixes cannot reuse an older selection's published OTA.
 
-`ROOT_MODE = "magisk"` installs the same complete manager payload and retains
-Shizuku's normal ROOT startup after the user's one-time setup and root approval.
-It does not install the shell init service or disable the manager's boot
-receiver. `ROOT_MODE = "both"` remains unsupported with Shizuku because the
-helper injects one shared product image before splitting output modes.
+Rootless and Magisk OTAs use the same Shizuku shell service. A paired build
+installs that service in the shared product image and patches Magisk into
+only the Magisk OTA. Shizuku clients receive shell permissions in either OTA.
 
 #### Compatibility and device acceptance
 
@@ -470,7 +572,7 @@ ABIs. Host tests exercise payload installation, foreground process identity,
 startup arguments, receiver overrides, build selection, and the acceptance
 script. They do not establish target-device runtime compatibility.
 
-For rootless acceptance on each ROM/device combination, keep Shizuku's own
+For acceptance on each ROM/device and OTA flavor, keep Shizuku's own
 **Start on boot** setting off, boot the patched image with **both USB and
 wireless debugging disabled**, open Shizuku, and confirm that an approved
 client works. Check that an unapproved client still requires approval, then reboot
@@ -480,16 +582,16 @@ wireless debugging off, connect by USB, and run the read-only check:
 
 ```shell
 bash tests/shizuku_post_boot_check.sh rootless
-# or
-bash tests/shizuku_post_boot_check.sh magisk
 ```
 
-The script uses `adb -d` throughout. It checks the installed manager, exactly
-one server with the expected UID, and wireless debugging off. In rootless
-mode it also checks the running init service, enforcing SELinux, the server's
-actual shell SELinux domain, and the boot receiver's effective disabled state
-for user 0. A saved explicit enablement fails the check with instructions to
-turn off Start on boot. It probes the manager's Binder provider
+Run the probe with `rootless` on **both** members of the scheduled `shiba`
+pair. The argument selects Shizuku's init-managed shell service probe. The
+`magisk` probe argument is for a separate Shizuku root launcher that runs as
+UID 0. The script uses `adb -d` and checks the manager, one server with the
+expected UID, and wireless debugging off. The `rootless` probe also checks
+the init service, enforcing SELinux, the server's shell domain, and the boot
+receiver's effective disabled state for user 0. A saved explicit enablement
+fails the check with instructions to turn off Start on boot. It probes the manager's Binder provider
 using `getBinder`; an unsupported response or inability to unpack its custom
 Parcelable is inconclusive. It does not reboot, change settings, install
 anything, or grant permissions. Exit status is 0 when the automated checks
@@ -498,6 +600,10 @@ or inconclusive without another failure. The manual client and cold-boot
 checks remain necessary even when the script passes.
 
 ### Disable the stock ROM updater
+
+The checked-in local configuration follows the shared scheduled release settings.
+It builds a rootless OTA and a Magisk OTA, enables Custota and Shizuku, and
+removes the stock updater. Local builds use local signing keys.
 
 Set `'ADDITIONALS[DISABLE_SYSTEM_UPDATER]' = true` under `[build]` to remove the stock OTA updater from the patched ROM. For the supported profiles, PixeneOS removes GrapheneOS's `app.seamlessupdate.client` updater from the system partition or LineageOS's `org.lineageos.updater` from `system_ext`, along with updater-specific permission/default-permission configuration files when present.
 
@@ -532,7 +638,12 @@ Scheduled runs normally skip an exact selection that is already published. Set `
 
 ### Multiple devices
 
-Run [multi-release.yml](.github/workflows/multi-release.yml) manually to build multiple GrapheneOS devices through the same release preflight. Enter a comma-separated list such as `bramble, shiba`; rooted builds use `device:MAGISK_PREINIT`, for example `bramble:sda10, shiba:sda10`. When the workflow input is empty it reads `DEVICES` from `env.toml`.
+Run [multi-release.yml](.github/workflows/multi-release.yml) manually to build
+multiple GrapheneOS devices. Enter a comma-separated list of device code names.
+For Magisk builds, use `device:MAGISK_PREINIT` for each entry, for example
+`shiba:sda10`. An empty device input uses `DEVICES` from `env.toml`, which
+defaults to `shiba:sda10`. Shizuku is opt-in for the matrix. A matrix requesting
+Shizuku fails before any build starts if any target lacks reviewed source pins.
 
 ### Hop Between Root and Rootless
 

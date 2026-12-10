@@ -22,13 +22,13 @@ TARGET_DEVICE = "pdx235"
 ALLOWED_OUTPUT_SCOPES = {"local-unpublished", "published"}
 TARGET_PATH = PurePosixPath("/system/bin/fsck.exfat")
 PACKAGE_NAME = "exfatprogs"
-PACKAGE_VERSION = "1.4.3"
+PACKAGE_VERSION = "1.4.5"
 PACKAGE_ARCH = "aarch64"
-PACKAGE_SHA256 = "b177a2254245170dac3dab200e972e8dc7ac06777713d033da8e1516e32685e9"
-PACKAGE_SIZE = 89540
+PACKAGE_SHA256 = "eeb9ed5f90371591490d90b4d369e33cd0c332ccab905538e53be100b5c73257"
+PACKAGE_SIZE = 93976
 PACKAGE_MEMBER = "./data/data/com.termux/files/usr/bin/fsck.exfat"
-PACKAGE_BINARY_SHA256 = "6d88dd967484e80a7d8c5b4930109b8f3d9f46118a45d2071f5aa446859a0b93"
-SYSTEM_BINARY_SHA256 = "06e018cc175e9702508b6a76e66486e28125fef434a0a5c0f7611f3cd3ad147e"
+PACKAGE_BINARY_SHA256 = "a651d9b9c51fb4b429f9fb00e5d4442f8e51c0a6286e3f3f30f96e5d1e095a82"
+SYSTEM_BINARY_SHA256 = "a1d7dc270bfeebc5759f06dd04098ea5c2473b96adc6fb72727f9ad26e4edf82"
 TERMUX_RUNPATH = "/data/data/com.termux/files/usr/lib"
 SYSTEM_RUNPATH = "/system/lib64"
 ANDROID_INTERPRETER = "/system/bin/linker64"
@@ -260,8 +260,10 @@ def _elf_details(binary: bytes) -> dict[str, Any]:
     }
 
 
-def _system_image_binary(package_path: Path) -> bytes:
-    package = _read_package(package_path)
+def _system_image_binary(package_path: Path | None, *, verified_bytes: bytes | None = None) -> bytes:
+    package = _read_package(package_path) if verified_bytes is None else verified_bytes
+    if len(package) != PACKAGE_SIZE or _sha256(package) != PACKAGE_SHA256:
+        raise ExfatFsckError("exfatprogs payload differs from the reviewed package")
     original = _extract_expected_binary(package)
     details = _elf_details(original)
     if details["runpath"] != TERMUX_RUNPATH:
@@ -416,6 +418,20 @@ def _require_target_profile(rom_family: str, device: str) -> None:
             raise ExfatFsckError("published exfatprogs source bundle digest does not match verification")
 
 
+
+def _context_payload(context: Any) -> bytes:
+    """Consume the already verified artifact capability, not a cache pathname."""
+    artifact = context.artifact("exfatprogs-aarch64-deb")
+    if (context.module_id != MODULE_NAME or artifact.role != "injection-input"
+            or artifact.sha256 != PACKAGE_SHA256 or artifact.size != PACKAGE_SIZE):
+        raise ExfatFsckError("catalog exfatprogs artifact differs from the reviewed package")
+    with artifact.open() as source:
+        payload = source.read(PACKAGE_SIZE + 1)
+    if len(payload) != PACKAGE_SIZE or _sha256(payload) != PACKAGE_SHA256:
+        raise ExfatFsckError("catalog exfatprogs payload changed after verification")
+    return payload
+
+
 def _module_class() -> type[Any]:
     from lib.filesystem import CpioFs, ExtFs
     from lib.modules import LegacyCliModule, MissingArgs, ModuleRequirements
@@ -451,19 +467,32 @@ def _module_class() -> type[Any]:
             ext_fs: dict[str, ExtFs],
             sepolicies: Iterable[Path],
             compatible_sepolicy: bool = False,
-        ) -> None:
+        ) -> Any:
             del boot_fs, sepolicies, compatible_sepolicy
             _require_target_profile(
                 os.environ.get("PIXENEOS_ROM_FAMILY", ""),
                 os.environ.get("PIXENEOS_DEVICE_NAME", ""),
             )
+            context = getattr(self, "context", None)
+            payload = _context_payload(context) if context is not None else None
+            if context is not None and (
+                context.rom_family != os.environ.get("PIXENEOS_ROM_FAMILY", "")
+                or context.output_scope != os.environ.get("PIXENEOS_OUTPUT_SCOPE", "")
+            ):
+                raise ExfatFsckError("catalog exfatprogs target/scope differs from selected policy")
             package_path = os.environ.get("PIXENEOS_EXFATPROGS_PACKAGE_PATH", "")
-            if not package_path:
+            if context is None and not package_path:
                 raise ExfatFsckError("locked exfatprogs package path is not configured")
             system_fs = ext_fs.get("system")
             if system_fs is None:
                 raise ExfatFsckError("system image is unavailable for the exFAT checker")
-            _inject_system_binary(system_fs, _system_image_binary(Path(package_path)))
+            _inject_system_binary(system_fs, _system_image_binary(
+                Path(package_path) if package_path else None, verified_bytes=payload))
+            if context is None:
+                return None
+            from lib.modules.report import AdapterPatchResult
+
+            return AdapterPatchResult((str(TARGET_PATH),))
 
     return ExfatprogsFsckMod
 
@@ -486,11 +515,18 @@ def _verify_package_command(package_path: Path) -> dict[str, Any]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["verify-package"])
-    parser.add_argument("package", type=Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("verify-package").add_argument("package", type=Path)
+    commands.add_parser("package-sha256")
+    commands.add_parser("system-binary-sha256")
     args = parser.parse_args()
     try:
-        print(json.dumps(_verify_package_command(args.package), sort_keys=True))
+        if args.command == "verify-package":
+            print(json.dumps(_verify_package_command(args.package), sort_keys=True))
+        elif args.command == "package-sha256":
+            print(PACKAGE_SHA256)
+        else:
+            print(SYSTEM_BINARY_SHA256)
     except ExfatFsckError as exc:
         parser.error(str(exc))
 else:

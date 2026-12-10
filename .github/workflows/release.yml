@@ -45,12 +45,8 @@ on:
         required: false
         type: boolean
         default: false
-      fdroid-privileged-extension:
-        required: false
-        type: boolean
-        default: false
       shizuku:
-        description: Include Shizuku with a rootless boot service or Magisk startup (separate builds)
+        description: Include Shizuku on a device with reviewed GrapheneOS source pins
         required: false
         type: boolean
         default: false
@@ -97,7 +93,7 @@ on:
   workflow_dispatch:
     inputs:
       device-id:
-        description: Device code name
+        description: Device code name (only shiba currently supports Shizuku)
         required: true
         default: "shiba"
       root:
@@ -145,16 +141,11 @@ on:
         required: false
         type: boolean
         default: false
-      fdroid-privileged-extension:
-        description: Include the locked F-Droid Privileged Extension module
-        required: false
-        type: boolean
-        default: false
       shizuku:
-        description: Include Shizuku with a rootless boot service or Magisk startup (separate builds)
+        description: Include Shizuku with automatic shell startup (shiba only)
         required: false
         type: boolean
-        default: false
+        default: true
       magisk-preinit-device:
         description: Magisk preinit device
         required: false
@@ -212,7 +203,7 @@ jobs:
       msd: ${{ steps.scheduled_config.outputs.msd }}
       oemunlockonboot: ${{ steps.scheduled_config.outputs.oemunlockonboot }}
       disable_system_updater: ${{ steps.scheduled_config.outputs.disable_system_updater }}
-      fdroid_privileged_extension: ${{ steps.scheduled_config.outputs.fdroid_privileged_extension }}
+      shizuku: ${{ steps.scheduled_config.outputs.shizuku }}
       boot_animation: ${{ steps.scheduled_config.outputs.boot_animation }}
       compatible_sepolicy_patching: ${{ steps.scheduled_config.outputs.compatible_sepolicy_patching }}
       expected_variant: ${{ steps.selection_identity.outputs.expected_variant }}
@@ -244,8 +235,11 @@ jobs:
           DEVICE_NAME: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.device_id || inputs.device-id }}
           ROM_FAMILY: grapheneos
           GRAPHENEOS_UPDATE_CHANNEL: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.update_channel || inputs.update-channel || 'stable' }}
+          ADDITIONALS_SHIZUKU: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.shizuku == 'true' || (github.event_name != 'schedule' && inputs.shizuku) }}
         run: |
-          source src/fetcher.sh
+          set -euo pipefail
+          source src/util_functions.sh
+          validate_grapheneos_catalog_source
           get_latest_version
           echo "GRAPHENEOS_VERSION=${VERSION[GRAPHENEOS]}" >> "${GITHUB_ENV}"
           echo "magisk_version=${VERSION[MAGISK]}" >> "${GITHUB_OUTPUT}"
@@ -274,8 +268,7 @@ jobs:
           ADDITIONALS_MSD: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.msd == 'true' || inputs.msd }}
           ADDITIONALS_OEMUNLOCKONBOOT: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.oemunlockonboot == 'true' || inputs.oemunlockonboot }}
           ADDITIONALS_DISABLE_SYSTEM_UPDATER: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.disable_system_updater == 'true' || inputs.disable-system-updater }}
-          ADDITIONALS_FDROID_PRIVILEGED_EXTENSION: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.fdroid_privileged_extension == 'true' || inputs.fdroid-privileged-extension }}
-          ADDITIONALS_SHIZUKU: ${{ github.event_name != 'schedule' && inputs.shizuku || false }}
+          ADDITIONALS_SHIZUKU: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.shizuku == 'true' || (github.event_name != 'schedule' && inputs.shizuku) }}
           ADDITIONALS_MAS_COMPATIBLE_SEPOLICY: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.compatible_sepolicy_patching == 'true' || github.event_name != 'schedule' && inputs.compatible-sepolicy-patching || false }}
           ADDITIONALS_DEBUG: ${{ github.event_name != 'schedule' && inputs.allow-unauthorized-adb || false }}
           ADDITIONALS_BOOT_ANIMATION: ${{ github.event_name == 'schedule' && steps.scheduled_config.outputs.boot_animation == 'true' || github.event_name != 'schedule' && inputs.boot-animation }}
@@ -371,8 +364,7 @@ jobs:
       msd: ${{ github.event_name == 'schedule' && needs.preflight.outputs.msd == 'true' || (github.event_name != 'schedule' && inputs.msd) }}
       oemunlockonboot: ${{ github.event_name == 'schedule' && needs.preflight.outputs.oemunlockonboot == 'true' || (github.event_name != 'schedule' && inputs.oemunlockonboot) }}
       disable-system-updater: ${{ github.event_name == 'schedule' && needs.preflight.outputs.disable_system_updater == 'true' || (github.event_name != 'schedule' && inputs.disable-system-updater) }}
-      fdroid-privileged-extension: ${{ github.event_name == 'schedule' && needs.preflight.outputs.fdroid_privileged_extension == 'true' || (github.event_name != 'schedule' && inputs.fdroid-privileged-extension) }}
-      shizuku: ${{ github.event_name != 'schedule' && inputs.shizuku || false }}
+      shizuku: ${{ github.event_name == 'schedule' && needs.preflight.outputs.shizuku == 'true' || (github.event_name != 'schedule' && inputs.shizuku) }}
       # LineageOS pdx235-only modules; never forward them from a GrapheneOS trigger.
       exfatprogs-fsck: false
       fsck-sysfs-sepolicy: false

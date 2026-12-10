@@ -50,21 +50,26 @@ on:
         required: false
         type: boolean
         default: false
+      microg-spoof-patch:
+        required: false
+        type: boolean
+        default: false
       disable-system-updater:
         required: false
         type: boolean
         default: false
-      fdroid-privileged-extension:
+      shizuku:
+        description: Include Shizuku with automatic shell startup without debugging
         required: false
         type: boolean
-        default: false
-      shizuku:
-        description: Include Shizuku with a rootless boot service or Magisk startup (separate builds)
+        default: true
+      snatchlock:
+        description: Include the SnatchLock preload in a local-unpublished pilot build
         required: false
         type: boolean
         default: false
       exfatprogs-fsck:
-        description: Replace fsck.exfat with the locked Termux exfatprogs 1.4.3 binary (LineageOS pdx235 only)
+        description: Replace fsck.exfat with the locked Termux exfatprogs 1.4.5 binary (LineageOS pdx235 only)
         required: false
         type: boolean
         default: false
@@ -148,9 +153,10 @@ env:
   ADDITIONALS_MSD: ${{ inputs.msd }}
   ADDITIONALS_OEMUNLOCKONBOOT: ${{ inputs.oemunlockonboot }}
   ADDITIONALS_MICROG: ${{ inputs.microg }}
+  ADDITIONALS_MICROG_SPOOF_PATCH: ${{ inputs.microg-spoof-patch }}
   ADDITIONALS_DISABLE_SYSTEM_UPDATER: ${{ inputs.disable-system-updater }}
-  ADDITIONALS_FDROID_PRIVILEGED_EXTENSION: ${{ inputs.fdroid-privileged-extension }}
   ADDITIONALS_SHIZUKU: ${{ inputs.shizuku }}
+  ADDITIONALS_SNATCHLOCK: ${{ inputs.snatchlock }}
   ADDITIONALS_EXFATPROGS_FSCK: ${{ inputs.exfatprogs-fsck }}
   ADDITIONALS_FSCK_SYSFS_SEPOLICY: ${{ inputs.fsck-sysfs-sepolicy }}
   ADDITIONALS_BOOT_ANIMATION: ${{ inputs.boot-animation }}
@@ -246,9 +252,9 @@ jobs:
           ADDITIONALS_MAS_COMPATIBLE_SEPOLICY: ${{ inputs.compatible-sepolicy-patching }}
           ADDITIONALS_ROOT: ${{ inputs.root }}
         run: |
-          source src/declarations.sh
-          source src/rom_profiles.sh
+          source src/util_functions.sh
           resolve_rom_profile
+          validate_grapheneos_catalog_source
           echo "ADDITIONALS_BCR=${ADDITIONALS[BCR]}" >> "${GITHUB_ENV}"
           [[ "${PROJECT_NAME}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || {
             echo '::error::PROJECT_NAME must be a repository-safe project name'
@@ -262,23 +268,37 @@ jobs:
           fi
 
       - name: Configure Android APK verification tools
-        if: inputs.microg || inputs.fdroid-privileged-extension
+        if: inputs.microg || inputs.shizuku || inputs.snatchlock
         shell: bash
         run: bash src/ci/configure_android_apk_tools.sh
+
+      - name: Check Java for the microG signer patch
+        if: inputs.microg-spoof-patch
+        shell: bash
+        run: |
+          # baksmali/smali run on the runner's preinstalled JDK.
+          java -version
+          command -v java
 
       - name: Install Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.15.2"
+          python-version: "3.15.3"
+
+      - name: Setup Rust for the pdx235 MSD policy patcher
+        if: inputs.msd && inputs.rom-family == 'lineageos' && inputs.device-id == 'pdx235'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # Rust 1.98.1
+        with:
+          toolchain: 1.98.1
 
       - name: Setup Rust for compiled SELinux policy patcher
-        if: inputs.fsck-sysfs-sepolicy
+        if: inputs.fsck-sysfs-sepolicy || (inputs.msd && inputs.rom-family == 'lineageos' && inputs.device-id == 'pdx235' && inputs.root-mode == 'both' && inputs.release-type == 'build-only')
         uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # Rust 1.99.1
         with:
           toolchain: 1.99.1
 
-      - name: Install libclang for compiled SELinux policy patcher
-        if: inputs.fsck-sysfs-sepolicy
+      - name: Install libclang for compiled SELinux policy patchers
+        if: inputs.fsck-sysfs-sepolicy || (inputs.msd && inputs.rom-family == 'lineageos' && inputs.device-id == 'pdx235')
         shell: bash
         run: |
           sudo apt-get update
@@ -370,6 +390,27 @@ jobs:
             rootless) echo 'ROM_FLAVOR=rootless' >> "${GITHUB_ENV}" ;;
             both) echo 'ROM_FLAVOR=both' >> "${GITHUB_ENV}" ;;
           esac
+          if [[ "${ADDITIONALS_MSD}" == true && "${ROM_FAMILY}" == lineageos &&
+            "${DEVICE_NAME}" == pdx235 && "${RESOLVED_ROOT_MODE}" == both &&
+            "${RELEASE_TYPE}" == build-only && "${OUTPUT_SCOPE}" == local-unpublished ]]; then
+            diagnostics_dir="${RUNNER_TEMP}/modos-build-diagnostics"
+            mkdir -p -- "${diagnostics_dir}"
+            policy_checker="$(
+              unset KEYS_AVB_BASE64 KEYS_OTA_BASE64 PASSPHRASE_AVB PASSPHRASE_OTA GH_TOKEN
+              build_compiled_policy_tool "${GITHUB_WORKSPACE}" check-msd-policy
+            )"
+            python3 src/ci/qualify_pdx235_msd_output_policy.py \
+              --workdir "${WORKDIR}" \
+              --diagnostics "${diagnostics_dir}/build-diagnostics.json" \
+              --rootless "${OUTPUTS[PATCHED_OTA_ROOTLESS]}" \
+              --magisk "${OUTPUTS[PATCHED_OTA_MAGISK]}" \
+              --build-commit "$(git rev-parse --verify HEAD)" \
+              --rootless-selection "${MODULE_SELECTION_FINGERPRINT_ROOTLESS}" \
+              --magisk-selection "${MODULE_SELECTION_FINGERPRINT_MAGISK}" \
+              --patcher-sha256 "${MODOS_MSD_POLICY_PATCHER_SHA256}" \
+              --policy-checker "${policy_checker}" \
+              --output "${diagnostics_dir}/pdx235-msd-output-policy.json"
+          fi
 
       - name: Summarize source and output diagnostics
         if: always()
@@ -434,7 +475,7 @@ jobs:
               "source_ota_target": source_target,
               "modos_commit": build_commit,
           }
-          # The helper binds its report to both verified outputs before writing.
+          # The ModOS patch runner binds the helper report to both verified outputs.
           # A paired build shares the injected system and primary microG report.
           import os
           if rom_family == "lineageos" and device == "pdx235":

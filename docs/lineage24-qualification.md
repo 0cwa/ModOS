@@ -5,11 +5,13 @@ for verified official LineageOS 24.0 pdx235 nightlies; other versions, devices,
 and private/shared output scopes remain unsupported. The existing six-hour
 release schedule, signing keys, and executable lock are unchanged.
 
-MSD is currently disabled in the pdx235 preset and manual-workflow defaults:
-its v2.5 policy injector uses an emulator `su` fallback on the reviewed source.
-An explicit MSD selection must pass the diagnostic guard. See [MSD qualification
-and source/output warning handling](build-diagnostics.md); artifact verification
-alone does not establish MSD compatibility on the phone.
+MSD remains disabled in the scheduled pdx235 preset and manual-workflow default.
+An explicit LineageOS pdx235 selection keeps the signed v2.6 runtime payload and
+uses a source-built policy tool pinned to the observed `vendor_hal_usb_qti`
+domain. The tool rejects other non-stock domains, and the adapter requires the
+helper to collect the compiled ODM policy. This is a test-OTA route; device
+export, recovery, and functional USB acceptance remain separate. See [MSD
+qualification and source/output warning handling](build-diagnostics.md).
 
 ## Why a separate profile exists
 

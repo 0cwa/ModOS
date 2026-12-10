@@ -6,10 +6,9 @@ from ..common import item, manual
 
 ID = "msd"
 
-# The signed MSD v2.6 policy patcher targets this domain, and substitutes su
-# when it is absent. An observed vendor domain is evidence to review, not
-# authorization to substitute it in policy or proof that MSD works.
-_POLICY_TARGET = "hal_usb_gadget_impl"
+# The pdx235 source-built v2.6 patcher targets the observed Qualcomm domain.
+# This process-label match does not prove that MSD works with the gadget HAL.
+_POLICY_TARGET = "vendor_hal_usb_qti"
 _SERVICE = "getprop init.svc.vendor.usbgadget-hal"
 _PROCESSES = "ps -A -o LABEL,ARGS"
 _SERVICE_NAMES = frozenset({

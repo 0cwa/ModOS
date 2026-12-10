@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "https://github.com/chenxiaolong/MSD.git",
+    "revision": "93fa3264950f8359ff0f066fbfe13a4b6c7d7739",
+    "version": "2.6",
+    "license": "GPL-3.0-only"
+  },
+  "source": {
+    "path": "msd-tool/src/sepatch.rs",
+    "sha256_before_patch": "7d01db2c5c18c8a1e6d7aa77693513385eb62c360d76b9529a220c74dd2628b7",
+    "sha256_after_patch": "bca007dd8c51f92a11f453f8143cffbda88328d1be92d0df6329c7f65bcae187"
+  },
+  "cargo_lock": {
+    "path": "Cargo.lock",
+    "sha256": "729d428a969f714df0aeef76e4c3cb90f84641f2e4e024bf5506b3b71d15b56c"
+  },
+  "patch": {
+    "path": "src/msd_policy/msd-gadget-domain.patch",
+    "sha256": "038a92af03134e138f3b2c39faee0b6a64900e2a2eea292eedfdbbbecf7ae7c9",
+    "operation": "Allow the exact Qualcomm gadget domain vendor_hal_usb_qti while rejecting all other non-stock gadget domains; remove the su fallback."
+  },
+  "build": {
+    "rust_toolchain": "1.98.1-x86_64-unknown-linux-gnu",
+    "libclang": "resolved unambiguously and SHA-256 pinned by src/ci/libclang_identity.sh",
+    "cargo_flags": ["--locked", "--release"]
+  }
+}

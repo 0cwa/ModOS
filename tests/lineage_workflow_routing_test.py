@@ -65,9 +65,9 @@ def main():
     )
     assert shizuku_input, "LineageOS workflow lacks the Shizuku input"
     assert re.search(r"^        type: boolean$", shizuku_input[1], re.M)
-    assert re.search(r"^        default: false$", shizuku_input[1], re.M)
+    assert re.search(r"^        default: true$", shizuku_input[1], re.M)
     assert "      shizuku: ${{ inputs.shizuku }}" in job("manual_build")
-    assert "      shizuku: false" in job("scheduled_build")
+    assert "      shizuku: ${{ needs.schedule_config.outputs.shizuku == 'true' }}" in job("scheduled_build")
 
     msd_input = re.search(
         r"^      msd:\n(.*?)(?=^      \w|\Z)", workflow, re.M | re.S

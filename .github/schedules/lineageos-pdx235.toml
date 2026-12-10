@@ -11,13 +11,16 @@ MAGISK_PREINIT = "sda47"
 'ADDITIONALS[ALTERINSTALLER]' = true
 'ADDITIONALS[BCR]' = true
 'ADDITIONALS[CUSTOTA]' = true
-# MSD v2.6 falls back to the emulator's su domain on this device. Re-enable
-# only after the actual gadget HAL domain and MSD behavior are qualified.
+# MSD has a reviewed pdx235 policy route; keep the schedule off until device
+# export/unexport, HAL coordination, and recovery behavior are qualified.
 'ADDITIONALS[MSD]' = false
 'ADDITIONALS[OEMUNLOCKONBOOT]' = true
 'ADDITIONALS[DISABLE_SYSTEM_UPDATER]' = true
-'ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]' = false
 'ADDITIONALS[MICROG]' = true
+# Preserve the Companion signer already published in the November 10 OTA pair.
+# A signer change requires an explicit migration review before publication.
+'ADDITIONALS[MICROG_SPOOF_PATCH]' = true
+'ADDITIONALS[SHIZUKU]' = true
 'ADDITIONALS[BOOT_ANIMATION]' = true
 'ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]' = true
 'ADDITIONALS[EXFATPROGS_FSCK]' = true

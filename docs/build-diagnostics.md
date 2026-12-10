@@ -34,8 +34,10 @@ guarded Lineage verifier also checks structured output AVB-header flags.
 
 The guard's source digest is included in the common build-selection identity.
 An earlier selection therefore cannot satisfy the existing-release preflight
-after diagnostic policy changes. The MSD module archive and helper revision
-remain the authenticated, pinned upstream inputs; no MSD binary is patched.
+after diagnostic policy changes. The signed MSD archive and helper revision
+remain authenticated, pinned upstream inputs. For pdx235, ModOS separately
+builds the reviewed policy tool from pinned MSD source; the signed runtime
+payload is unchanged.
 Local outputs are not reused solely because their files exist: move an earlier
 output aside before retrying a build. This also prevents an output left by a
 failed diagnostic guard from bypassing that guard on a second invocation.
@@ -71,18 +73,20 @@ describes an emulator fake HAL. The substituted target receives the daemon's
 process-inspection and signal rules. That is unsuitable as an implicit
 physical-device compatibility decision.
 
-MSD is therefore disabled in the scheduled pdx235 TOML preset and defaults off
-in the manual LineageOS workflow. The reusable workflow and local config still
-allow an explicit selection, which must pass the diagnostic guard. GrapheneOS
-shiba retains MSD. A pdx235 build with MSD enabled and the known fallback will
-fail; a build without MSD can still complete normal verification and release.
+MSD remains disabled in the scheduled pdx235 TOML preset and defaults off in the
+manual LineageOS workflow. An explicit pdx235 selection uses the separately
+built tool with `--gadget-domain vendor_hal_usb_qti`, requires the helper's
+compiled ODM policy input, and keeps the original signed runtime payload.
+GrapheneOS shiba retains the ordinary upstream module route. The device health
+check can report the observed gadget process label, but export/unexport,
+pause/resume, USB recovery, and SELinux AVC behavior still require device tests.
 
-The pinned source is evidence for a **candidate**, not a final replacement
-domain. In the [Qualcomm file-contexts revision recorded by the source manifest](https://github.com/LineageOS/android_device_qcom_sepolicy_vndr/blob/33df3b661808b86eb9cf91429daef2ab26a69fa4/legacy/vendor/common/file_contexts),
-the AIDL `android.hardware.usb.gadget-service.qti` executable has the
-`hal_usb_qti_exec` file label. The source also contains a separately named
-`hal_usb_gadget_qti` domain. Choosing a type from its name alone would miss this
-distinction. No runtime domain is approved by this change.
+The phone's running Qualcomm AIDL gadget service was observed in
+`vendor_hal_usb_qti`, and the copied ODM compiled policy declares that type as a
+`hal_usb_gadget_server`. The test tool accepts that exact type and the stock
+`hal_usb_gadget_impl` type; it rejects all other choices, including `su` and
+`shell`. This is policy evidence for a test candidate, not proof that MSD
+functions with the live gadget HAL.
 
 ### Collect the missing observations
 
@@ -103,20 +107,9 @@ daemon, invoke `su`, collect full logs, or treat process presence as successful
 MSD operation. Missing, ambiguous or inaccessible observations remain explicit.
 See [device evidence](pdx235-device-evidence.md) for the broader audit boundary.
 
-Before re-enabling MSD for pdx235:
-
-1. Bind the source OTA and installed build identity to the observations, and
-   confirm the actual gadget HAL executable and SELinux process domain.
-2. Check the matching compiled policy, including every policy copy the helper
-   patches, and verify narrowly scoped MSD inspection and signal rules for the
-   observed domain. Do not add aliases or blanket `su` permissions.
-3. Prefer an upstream MSD option that accepts an explicitly validated HAL
-   domain and rejects the debug fallback in production. Keep any temporary
-   compatibility change small, reviewed, pinned and removable.
-4. On the actual device, test MSD export/unexport, HAL pause/resume, USB recovery
-   and reconnect, reboot persistence, and relevant SELinux AVC denials. Validate
-   each supported root variant before describing it as working.
-5. Re-enable the preset deliberately and run fresh paired OTA qualification.
+Before enabling scheduled MSD for pdx235, test export/unexport, HAL pause/resume,
+USB recovery and reconnect, reboot persistence, and relevant SELinux AVCs on the
+device. Validate each supported root variant before describing it as working.
 
 Successful CI establishes only the checks it actually exercised. Physical MSD
 acceptance remains pending until these observations exist.

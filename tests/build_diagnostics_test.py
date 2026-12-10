@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise publication diagnostics with real log shapes and harmless children."""
+import hashlib
 import importlib.util
 import io
 import json
@@ -17,6 +18,9 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'src/build_diagnostics.py'
 spec = importlib.util.spec_from_file_location('build_diagnostics', SCRIPT)
 diagnostics = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(diagnostics)
+sys.path.insert(0, str(SCRIPT.parent))
+from ci.companion_continuity import ContinuityError, VerifiedOutputBinding
+sys.path.pop(0)
 
 SOURCE = '.tmp/lineage source.zip'
 OUTPUTS = ['pdx235 rootless.zip', 'pdx235 magisk.zip']
@@ -495,6 +499,70 @@ class CommandWrapperTest(unittest.TestCase):
         result = self.run_wrapper('import os\nprint(os.environ["PYTHONUNBUFFERED"])')
         self.assertEqual(result.stdout, b'1\n')
         self.assertEqual(result.returncode, 1)  # Missing verification markers.
+
+    def test_native_microg_report_is_bound_only_to_fresh_successful_outputs(self):
+        patch_report = Path('microg.json')
+        extra = ['--bind-microg-report', str(patch_report)]
+        for scenario in ('success', 'failed-helper',
+                         'missing-verification', 'duplicate-verification', 'missing-report',
+                         'symlink-report', 'symlink-output', 'pre-existing-report'):
+            with self.subTest(scenario=scenario):
+                evidence = self.directory / patch_report
+                evidence.unlink(missing_ok=True)
+                if scenario == 'pre-existing-report':
+                    evidence.write_text('refuse this stale report')
+                code = ['from pathlib import Path', 'import sys']
+                code += [f'print({line!r})' for line in complete(SOURCE)]
+                for i, path in enumerate(OUTPUTS):
+                    verify = complete(path)
+                    if scenario == 'symlink-output' and i == 0:
+                        code += ['Path("other").write_bytes(b"verified")',
+                                 f'Path({path!r}).symlink_to("other")']
+                    else:
+                        code.append(f'Path({path!r}).write_bytes({str(i).encode()!r})')
+                    if scenario == 'missing-verification' and i == 1:
+                        continue
+                    code += [f'print({line!r})' for line in verify]
+                    if scenario == 'duplicate-verification' and i == 1:
+                        code += [f'print({line!r})' for line in verify]
+                if scenario == 'symlink-report':
+                    code += ['Path("other-report").write_text("{}")',
+                             f'Path({str(patch_report)!r}).symlink_to("other-report")']
+                elif scenario != 'missing-report':
+                    code += [f'Path({str(patch_report)!r}).write_text('
+                             + repr('{"schema_version":1,"selected_modules":["microg"]}') + ')']
+                if scenario == 'failed-helper':
+                    code += ['sys.exit(14)']
+                result = self.run_wrapper('\n'.join(code), extra=extra)
+                if scenario == 'success':
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    outputs = [{'artifact_name': path, 'sha256': hashlib.sha256(str(i).encode()).hexdigest()}
+                               for i, path in enumerate(OUTPUTS)]
+                    self.assertEqual(json.loads(evidence.read_text())['modos_verified_outputs'], outputs)
+                    self.assertEqual(json.loads(self.report.read_text())['microg_verified_outputs'], outputs)
+                else:
+                    self.assertNotEqual(result.returncode, 0)
+                    if evidence.exists():
+                        self.assertNotIn('modos_verified_outputs', evidence.read_text())
+                for path in OUTPUTS:
+                    (self.directory / path).unlink(missing_ok=True)
+
+    def test_microg_binding_rejects_replaced_and_modified_output_bytes(self):
+        output = self.directory / 'output.zip'
+        report = self.directory / 'patch-report.json'
+        for operation in ('replace', 'rewrite'):
+            with self.subTest(operation=operation):
+                output.write_bytes(b'original')
+                binding = VerifiedOutputBinding(report, [output])
+                binding.verification_started(output)
+                if operation == 'replace':
+                    replacement = self.directory / 'second-file'
+                    replacement.write_bytes(output.read_bytes())
+                    replacement.replace(output)
+                else:
+                    output.write_bytes(b'modified')
+                with self.assertRaisesRegex(ContinuityError, 'changed during or after verification'):
+                    binding.bind()
 
     def test_msd_selected_cli_requires_compiled_policy_coverage(self):
         for injection in ([], ['[INFO] Injecting MSD: .tmp/modules/msd.zip',

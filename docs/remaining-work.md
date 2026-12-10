@@ -1,14 +1,20 @@
 # Remaining work and execution order
 
+## MSD test route
+
+The pdx235 build now has a source-built MSD v2.6 policy patch targeting the
+observed `vendor_hal_usb_qti` process domain. The exact ODM compiled-policy
+proof passes; scheduled MSD remains disabled pending device testing of
+export/unexport, HAL coordination, USB recovery, and SELinux AVCs.
+
 ## November 7 build-diagnostic follow-up
 
 The successful production jobs still contained source LineageOS AVB warnings
-and MSD's emulator `su` fallback. The common build now reports source/output
-warnings separately and rejects the MSD fallback before publication. MSD is
-temporarily disabled in the pdx235 preset while its actual gadget HAL domain
-and export/unexport behavior remain unqualified. See [build diagnostics and
-the remaining device checks](build-diagnostics.md). The historical evidence
-below describes the module selections used at the time of those runs.
+and MSD's emulator `su` fallback. The common build reports source/output
+warnings separately and rejects that fallback before publication. The pdx235
+policy route now targets the observed gadget HAL domain; scheduled MSD remains
+off until export/unexport behavior is qualified. The historical evidence below
+describes the module selections used at the time of those runs.
 
 ## Historical integration record
 
@@ -123,8 +129,6 @@ source-snippet checks as integration prerequisites.
 
 - Stock updater removal is integrated as an independent selection and exercised
   in the real complete-profile artifact pair; device acceptance remains separate.
-- F-Droid stays default-off pending a reviewed production lock/profile and source
-  delivery. Keep it separate from the helper's one locked-bundle-per-call boundary.
 - ROM-neutral naming of the remaining `GRAPHENEOS` configuration array is a
   nonblocking cleanup.
 - Reconcile #113/#115 after integration review to distinguish implemented fixes

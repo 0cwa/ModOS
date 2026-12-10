@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       devices:
-        description: 'Comma-separated device code names. For rooted builds append the Magisk preinit device, for example "bramble:sda10, shiba:sda10". Leave empty to use DEVICES from env.toml.'
+        description: 'Comma-separated device code names. For Magisk builds use device:MAGISK_PREINIT. Leave empty to use DEVICES from env.toml.'
         required: false
       root:
         description: Add root to all builds (legacy boolean; ignored when root-mode is set)
@@ -51,13 +51,8 @@ on:
         required: false
         type: boolean
         default: false
-      fdroid-privileged-extension:
-        description: Include the locked F-Droid Privileged Extension
-        required: false
-        type: boolean
-        default: false
       shizuku:
-        description: Include Shizuku with a rootless boot service or Magisk startup (separate builds)
+        description: Include Shizuku only if every device has reviewed source pins (currently shiba)
         required: false
         type: boolean
         default: false
@@ -109,12 +104,13 @@ jobs:
           DEVICES_INPUT: ${{ inputs.devices }}
           ROOT_INPUT: ${{ inputs.root }}
           ROOT_MODE_INPUT: ${{ inputs.root-mode }}
+          SHIZUKU_INPUT: ${{ inputs.shizuku }}
         run: |
           set -euo pipefail
+          source src/util_functions.sh
           devices_raw="${DEVICES_INPUT}"
 
           if [[ -z "${devices_raw}" ]]; then
-            source src/util_functions.sh
             check_toml_env
             devices_raw="${DEVICES:-}"
           fi
@@ -138,6 +134,12 @@ jobs:
             echo "::error::No valid devices found in: ${devices_raw}"
             exit 1
           }
+
+          if [[ "${SHIZUKU_INPUT}" == true ]]; then
+            while IFS= read -r device; do
+              require_grapheneos_source_trust "${device}"
+            done < <(jq -r '.[].device' <<<"${devices}")
+          fi
 
           case "${ROOT_MODE_INPUT}" in
             ''|rootless|magisk|both) ;;
@@ -177,7 +179,6 @@ jobs:
       msd: ${{ inputs.msd }}
       oemunlockonboot: ${{ inputs.oemunlockonboot }}
       disable-system-updater: ${{ inputs.disable-system-updater }}
-      fdroid-privileged-extension: ${{ inputs.fdroid-privileged-extension }}
       shizuku: ${{ inputs.shizuku }}
       compatible-sepolicy-patching: ${{ inputs.compatible-sepolicy-patching }}
       allow-unauthorized-adb: ${{ inputs.allow-unauthorized-adb }}

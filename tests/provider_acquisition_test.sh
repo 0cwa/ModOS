@@ -441,6 +441,71 @@ test_published_scope_rejects_non_nightly() (
   fi
 )
 
+test_ota_transfer() (
+  local scenario="$1" expected_calls="$2" expected_message="${3:-}"
+  local scratch ota result=0
+  scratch="$(mktemp -d)"
+  trap 'rm -rf -- "${scratch}"' EXIT
+  WORKDIR="${scratch}"
+  ROM_PROFILE[PROVIDER]=lineageos
+  GRAPHENEOS[OTA_TARGET]=lineage-24.0-20261127-nightly-pdx235-signed
+  GRAPHENEOS[OTA_URL]="https://mirrorbits.lineageos.org/full/pdx235/20261127/${GRAPHENEOS[OTA_TARGET]}.zip"
+  ota="${WORKDIR}/${GRAPHENEOS[OTA_TARGET]}.zip"
+  printf 'complete OTA fixture' >"${scratch}/fixture"
+  ROM_OTA_SHA256="$(sha256sum <"${scratch}/fixture")"
+  ROM_OTA_SHA256="${ROM_OTA_SHA256%% *}"
+  : >"${scratch}/attempts"
+
+  sleep() { printf '%s\n' "$1" >>"${scratch}/delays"; }
+  curl() {
+    local arg output call
+    assert_equals "${GRAPHENEOS[OTA_URL]}" "${!#}" 'transfer URL'
+    while (( $# )); do
+      arg="$1"
+      shift
+      if [[ "${arg}" == --output ]]; then
+        output="$1"
+        break
+      fi
+    done
+    [[ "${output}" == "${ota}".part.* && -f "${output}" && ! -s "${output}" ]] ||
+      fail 'transfer must start with an empty staged file'
+    printf '%s\n' "${output}" >>"${scratch}/attempts"
+    call="$(wc -l <"${scratch}/attempts")"
+    case "${scenario}:${call}" in
+      recover:1|exhausted:*) printf 'partial' >"${output}"; printf '200 7'; return 18 ;;
+      recover:2) printf '503 0'; return 22 ;;
+      missing:*) printf '404 0'; return 22 ;;
+      tls:*) printf '000 0'; return 60 ;;
+      local-io:*) printf '200 0'; return 23 ;;
+      digest:*) printf 'wrong bytes' >"${output}"; printf '200 11'; return 0 ;;
+    esac
+    cp -- "${scratch}/fixture" "${output}"
+    printf '200 20'
+  }
+
+  case "${scenario}" in
+    finalize) mkdir -- "${ota}" ;;
+    cached) cp -- "${scratch}/fixture" "${ota}" ;;
+    bad-cache) printf 'existing corrupt cache' >"${ota}" ;;
+  esac
+  download_ota >"${scratch}/out" 2>&1 || result=$?
+  assert_equals "${expected_calls}" "$(wc -l <"${scratch}/attempts")" "${scenario} attempt count"
+  [[ -z "$(find "${scratch}" -name '*.part.*' -print)" ]] || fail "${scenario} left a partial file"
+  if [[ -z "${expected_message}" ]]; then
+    assert_equals 0 "${result}" "${scenario} exit status"
+    cmp -- "${scratch}/fixture" "${ota}"
+  else
+    assert_equals 1 "${result}" "${scenario} exit status"
+    grep -Fq -- "${expected_message}" "${scratch}/out" || fail "${scenario} diagnostic missing"
+    [[ "${scenario}" == finalize || "${scenario}" == bad-cache || ! -e "${ota}" ]] ||
+      fail "${scenario} populated the cache"
+  fi
+  if ((expected_calls == 3)); then
+    assert_equals $'5\n10' "$(cat "${scratch}/delays")" "${scenario} retry delays"
+  fi
+)
+
 
 test_pinned_magisk_version_skips_tag_discovery
 test_grapheneos_text_metadata
@@ -458,5 +523,14 @@ test_published_source_uses_current_official_24_0_nightly
 test_published_scope_rejects_non_nightly
 test_missing_development_source_fails_closed
 test_changed_development_source_digest_fails_closed
+test_ota_transfer recover 3
+test_ota_transfer exhausted 3 'attempt 3/3 failed (curl 18, HTTP 200, 7 bytes received)'
+test_ota_transfer missing 1 'curl 22, HTTP 404'
+test_ota_transfer tls 1 'curl 60, HTTP 000'
+test_ota_transfer local-io 1 'curl 23, HTTP 200'
+test_ota_transfer digest 1 'SHA-256 does not match metadata'
+test_ota_transfer finalize 1 'unable to finalize OTA download'
+test_ota_transfer cached 0
+test_ota_transfer bad-cache 0 'SHA-256 does not match metadata'
 
 echo "Provider acquisition tests passed"

@@ -35,6 +35,10 @@ function validate_device_name() {
 # it even when a legacy caller requests the old shared default. Validate before
 # applying the family policy so malformed values cannot be silently accepted.
 function apply_rom_module_policy() {
+  if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]:-false}" != 'false' ]]; then
+    echo "Error: F-Droid Privileged Extension support has been removed." >&2
+    return 1
+  fi
   _require_profile_boolean ADDITIONALS_BCR "${ADDITIONALS[BCR]}" || return 1
   case "${ROM_FAMILY}" in
     grapheneos) ADDITIONALS[BCR]=false ;;
@@ -87,6 +91,13 @@ function resolve_rom_profile() {
     ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]="${ROM_PROFILE[DEFAULT_COMPATIBLE_SEPOLICY]}"
   fi
 
+  # The pdx235 MSD adapter needs the helper's compatible-mode ODM policy
+  # collection even when a caller disables compatible policy for other routes.
+  if [[ "${ROM_FAMILY}" == lineageos && "${DEVICE_NAME:-}" == pdx235 &&
+    "${ADDITIONALS[MSD]}" == true ]]; then
+    ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]=true
+  fi
+
   _require_profile_boolean \
     ADDITIONALS_MAS_COMPATIBLE_SEPOLICY \
     "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" || return 1
@@ -112,6 +123,20 @@ function pdx235_guarded_runtime_care_map_required() {
     "${ROM_OTA_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]
 }
 
+function enforce_snatchlock_pilot() {
+  if [[ "${1}" != local-unpublished ]]; then
+    echo "Error: the SnatchLock preload pilot requires local-unpublished output." >&2
+    return 1
+  fi
+  case "${ROM_FAMILY:-}" in
+  lineageos | grapheneos) ;;
+  *)
+    echo "Error: the SnatchLock preload pilot requires a ModOS LineageOS or GrapheneOS profile." >&2
+    return 1
+    ;;
+  esac
+}
+
 function enforce_output_policy() {
   local output_scope="${1}"
 
@@ -124,6 +149,9 @@ function enforce_output_policy() {
   esac
 
   validate_development_profile "${output_scope}" || return 1
+  if [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]]; then
+    enforce_snatchlock_pilot "${output_scope}" || return 1
+  fi
 
   # Restrict pdx235 publication *before* source download or signing. This stays
   # independent of release-type, FORCE_UPDATE, module selections and root mode.
@@ -143,11 +171,6 @@ function enforce_output_policy() {
     return 1
   fi
 
-  if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" == 'true' &&
-    "${output_scope}" != 'local-unpublished' ]]; then
-    echo "Error: F-Droid output is restricted to local-unpublished." >&2
-    return 1
-  fi
   if [[ "${ADDITIONALS[EXFATPROGS_FSCK]:-false}" == true &&
     "${output_scope}" == published ]]; then
     require_verified_exfat_source_bundle || return 1
@@ -177,14 +200,8 @@ function enforce_publication_evidence() {
     echo "Error: publication requires the published output scope." >&2
     return 1
   fi
-  enforce_output_policy "${output_scope}" || return 1
-
-  # F-Droid remains local-only until its source-delivery publication path is
-  # reviewed. The locked microG artifacts are Apache-2.0 and permit publication.
-  if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" == 'true' ]]; then
-    echo "Error: locked-module publication evidence is unavailable." >&2
-    return 1
-  fi
+  apply_rom_module_policy || return 1
+  enforce_output_policy "${output_scope}"
 }
 
 function _locked_input_digest() {
@@ -223,6 +240,19 @@ function _resolve_boot_animation_payloads() {
   BOOT_ANIMATION_DARK_PAYLOAD="${BOOT_ANIMATION_DARK_PAYLOAD:-${BOOT_ANIMATION_LIGHT_PAYLOAD}}"
 }
 
+# The Companion signer certificate is a public build input, never a key.
+# MICROG_COMPANION_CERT overrides the default location.
+function _microg_companion_cert_path() {
+  local repository_root cert_path
+  repository_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)" || return 1
+  cert_path="${MICROG_COMPANION_CERT:-${repository_root}/custom/microg-companion-signer/cert.pem}"
+  if [[ ! -f "${cert_path}" || -L "${cert_path}" ]]; then
+    echo "Error: the microG Companion signer patch requires a certificate at ${cert_path}." >&2
+    return 1
+  fi
+  printf '%s\n' "${cert_path}"
+}
+
 function _boot_animation_payload_path() {
   _resolve_boot_animation_payloads || return 1
   printf '%s\n' "${BOOT_ANIMATION_LIGHT_PAYLOAD}"
@@ -240,8 +270,6 @@ function _boot_animation_payload_digest() {
 function module_selection_fingerprint() {
   local executable_tools_lock_digest
   local build_diagnostics_digest
-  local lock_digest="disabled"
-  local profile_digest="disabled"
   local magisk_preinit="disabled"
   local magisk_repository="disabled"
   local magisk_version="disabled"
@@ -250,11 +278,19 @@ function module_selection_fingerprint() {
   local shizuku_lock_digest="disabled"
   local shizuku_adapter_digest="disabled"
   local shizuku_root_mode="disabled"
+  local snatchlock_lock_digest="disabled"
+  local snatchlock_adapter_digest="disabled"
   local exfatprogs_fsck_lock_digest="disabled"
   local exfatprogs_fsck_adapter_digest="disabled"
   local exfatprogs_fsck_payload_digest="disabled"
   local exfatprogs_fsck_provenance_digest="disabled"
   local fsck_sysfs_sepolicy_adapter_digest="disabled"
+  local msd_pdx235_policy_digest="disabled"
+  local pdx235_msd_enabled="false"
+  local microg_spoof_patch_adapter_digest="disabled"
+  local microg_spoof_patch_cert_digest="disabled"
+  local microg_spoof_patch_cert_path=""
+  local adapter_extension_digest="disabled"
   local entry module
   local -A legacy_module_versions=(
     [ALTERINSTALLER]=disabled
@@ -268,18 +304,23 @@ function module_selection_fingerprint() {
     "alterinstaller:ALTERINSTALLER"
     "bcr:BCR"
     "custota:CUSTOTA"
-    "fdroid-privileged-extension:FDROID_PRIVILEGED_EXTENSION"
     "microg:MICROG"
     "msd:MSD"
     "oemunlockonboot:OEMUNLOCKONBOOT"
     "disable-system-updater:DISABLE_SYSTEM_UPDATER"
+    "microg-spoof-patch:MICROG_SPOOF_PATCH"
     "shizuku:SHIZUKU"
+    "snatchlock:SNATCHLOCK"
     "fsck-sysfs-sepolicy:FSCK_SYSFS_SEPOLICY"
     "exfatprogs-fsck:EXFATPROGS_FSCK"
   )
 
   resolve_rom_profile || return 1
   enforce_output_policy "${OUTPUT_SCOPE}" || return 1
+  if [[ "${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
+    "${DEVICE_NAME:-}" == pdx235 ]]; then
+    pdx235_msd_enabled=true
+  fi
 
   _require_profile_boolean ADDITIONALS_ROOT "${ADDITIONALS[ROOT]}" || return 1
   _require_profile_boolean ADDITIONALS_DEBUG "${ADDITIONALS[DEBUG]}" || return 1
@@ -306,18 +347,25 @@ function module_selection_fingerprint() {
   done
 
   if [[ "${ADDITIONALS[SHIZUKU]}" == 'true' ]]; then
-    resolve_root_mode || return 1
-    shizuku_root_mode="${RESOLVED_ROOT_MODE}"
-    if [[ "${RESOLVED_ROOT_MODE}" == 'both' ]]; then
-      echo "Error: Shizuku requires separate rootless or Magisk builds; ROOT_MODE=both shares the product image." >&2
-      return 1
-    fi
+    # Shizuku uses the same init-managed shell service in every OTA flavor.
+    shizuku_root_mode="rootless"
     shizuku_lock_digest="$(_locked_input_digest locks/shizuku-v13.6.0.json)" || {
       echo "Error: the Shizuku lock is not clean and checked in." >&2
       return 1
     }
     shizuku_adapter_digest="$(_locked_input_digest src/shizuku.py)" || {
       echo "Error: the Shizuku adapter is not clean and checked in." >&2
+      return 1
+    }
+  fi
+
+  if [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ]]; then
+    snatchlock_lock_digest="$(_locked_input_digest locks/snatchlock-build-47.json)" || {
+      echo "Error: the SnatchLock lock is not clean and checked in." >&2
+      return 1
+    }
+    snatchlock_adapter_digest="$(_locked_input_digest src/snatchlock.py)" || {
+      echo "Error: the SnatchLock adapter is not clean and checked in." >&2
       return 1
     }
   fi
@@ -334,7 +382,7 @@ function module_selection_fingerprint() {
     if [[ "${OUTPUT_SCOPE}" == published ]]; then
       require_verified_exfat_source_bundle || return 1
     fi
-    exfatprogs_fsck_lock_digest="$(_locked_input_digest locks/exfatprogs-termux-v1.4.3.json)" || {
+    exfatprogs_fsck_lock_digest="$(_locked_input_digest locks/exfatprogs-termux.json)" || {
       echo "Error: the exfatprogs package lock is not clean and checked in." >&2
       return 1
     }
@@ -342,11 +390,11 @@ function module_selection_fingerprint() {
       echo "Error: the exfatprogs adapter is not clean and checked in." >&2
       return 1
     }
-    exfatprogs_fsck_provenance_digest="$(_locked_input_digest locks/exfatprogs-termux-v1.4.3-provenance.json)" || {
+    exfatprogs_fsck_provenance_digest="$(_locked_input_digest locks/exfatprogs-termux-provenance.json)" || {
       echo "Error: the exfatprogs source provenance is not clean and checked in." >&2
       return 1
     }
-    exfatprogs_fsck_payload_digest='06e018cc175e9702508b6a76e66486e28125fef434a0a5c0f7611f3cd3ad147e'
+    exfatprogs_fsck_payload_digest="$(python3 src/exfatprogs_fsck.py system-binary-sha256)" || return 1
   fi
 
   if [[ "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ]]; then
@@ -360,11 +408,83 @@ function module_selection_fingerprint() {
     }
   fi
 
+  if [[ "${pdx235_msd_enabled}" == true ]]; then
+    local value digest
+    local msd_policy_inputs_digest=""
+    local msd_libclang_identity
+    local -a msd_policy_inputs=(
+      src/msd_pdx235.py
+      src/msd_policy/PROVENANCE.json
+      src/msd_policy/msd-gadget-domain.patch
+      tools/modules/build_msd_policy_patcher.py
+      src/ci/libclang_identity.sh
+    )
+    for value in "${msd_policy_inputs[@]}"; do
+      digest="$(_locked_input_digest "${value}")" || {
+        echo "Error: selected MSD policy input is not clean and checked in: ${value}" >&2
+        return 1
+      }
+      msd_policy_inputs_digest+="${value}=${digest}"$'\n'
+    done
+    msd_libclang_identity="$(resolve_libclang_identity)" || return 1
+    msd_pdx235_policy_digest="$(printf '%s\n' \
+      "helper=${VERSION[AVBROOT_SETUP]}" \
+      'rust-toolchain=1.98.1-x86_64-unknown-linux-gnu' \
+      "${msd_libclang_identity}" \
+      "${msd_policy_inputs_digest}" | sha256sum | awk '{print $1}')" || return 1
+  fi
+
+  if [[ "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ]]; then
+    if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
+      echo "Error: the microG Companion signer patch is supported only by the LineageOS profile." >&2
+      return 1
+    fi
+    if [[ "${ADDITIONALS[MICROG]}" != 'true' ]]; then
+      echo "Error: the microG Companion signer patch requires ADDITIONALS[MICROG]=true." >&2
+      return 1
+    fi
+    microg_spoof_patch_adapter_digest="$(_locked_input_digest src/microg_spoof_patch.py)" || {
+      echo "Error: the microG Companion signer patch adapter is not clean and checked in." >&2
+      return 1
+    }
+    microg_spoof_patch_cert_path="$(_microg_companion_cert_path)" || return 1
+    microg_spoof_patch_cert_digest="$(python3 src/microg_spoof_patch.py check-cert "${microg_spoof_patch_cert_path}")" || {
+      echo "Error: the microG Companion signer certificate failed validation." >&2
+      return 1
+    }
+  fi
+
   if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == 'true' ]]; then
     boot_animation_digest="$(_boot_animation_payload_digest)" || {
       echo "Error: enabled boot animation payload failed validation." >&2
       return 1
     }
+  fi
+
+  if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == 'true' ||
+    "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" == 'true' ||
+    "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ||
+    "${ADDITIONALS[SHIZUKU]}" == 'true' ||
+    "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
+    "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ||
+    "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ||
+    "${pdx235_msd_enabled}" == 'true' ||
+    "${ADDITIONALS[MICROG]}" == 'true' ]]; then
+    local builder_digest extension_index_digest composer_digest
+    builder_digest="$(_locked_input_digest tools/modules/build_adapter_extension.py)" || {
+      echo "Error: the adapter extension builder is not clean and checked in." >&2
+      return 1
+    }
+    extension_index_digest="$(_locked_input_digest tools/modules/adapter_extension.json)" || {
+      echo "Error: the adapter extension index is not clean and checked in." >&2
+      return 1
+    }
+    composer_digest="$(_locked_input_digest tools/modules/compose_locked_inputs.py)" || {
+      echo "Error: the locked catalog composer is not clean and checked in." >&2
+      return 1
+    }
+    adapter_extension_digest="$(printf 'builder=%s\nindex=%s\ncomposer=%s\n' \
+      "${builder_digest}" "${extension_index_digest}" "${composer_digest}" | sha256sum | awk '{print $1}')" || return 1
   fi
 
   if [[ "${ADDITIONALS[ROOT]}" == 'true' ]]; then
@@ -384,23 +504,6 @@ function module_selection_fingerprint() {
       return 1
     fi
     magisk_apk_sha256="$(run_magisk_artifact resolve)" || return 1
-  fi
-
-  if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" == 'true' &&
-    "${ADDITIONALS[MICROG]}" == 'true' ]]; then
-    echo "Error: F-Droid locked mode and microG cannot share one helper lock/profile yet." >&2
-    return 1
-  fi
-
-  if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" == 'true' ]]; then
-    lock_digest="$(_locked_input_digest "${FDROID_PRIVILEGED_EXTENSION_LOCK}")" || {
-      echo "Error: the F-Droid lock is not clean and checked in." >&2
-      return 1
-    }
-    profile_digest="$(_locked_input_digest "${FDROID_PRIVILEGED_EXTENSION_PROFILE}")" || {
-      echo "Error: the F-Droid profile is not clean and checked in." >&2
-      return 1
-    }
   fi
 
   if [[ "${ADDITIONALS[MICROG]}" == 'true' &&
@@ -424,8 +527,6 @@ function module_selection_fingerprint() {
   SELECTION_HELPER_COMMIT="${VERSION[AVBROOT_SETUP]}"
   SELECTION_EXECUTABLE_TOOLS_LOCK_SHA256="${executable_tools_lock_digest}"
   SELECTION_BUILD_DIAGNOSTICS_SHA256="${build_diagnostics_digest}"
-  SELECTION_LOCK_SHA256="${lock_digest}"
-  SELECTION_PROFILE_SHA256="${profile_digest}"
   SELECTION_MODULE_AFSR="${ADDITIONALS[AFSR]}"
   SELECTION_MODULE_ALTERINSTALLER="${ADDITIONALS[ALTERINSTALLER]}"
   SELECTION_MODULE_ALTERINSTALLER_VERSION="${legacy_module_versions[ALTERINSTALLER]}"
@@ -433,17 +534,22 @@ function module_selection_fingerprint() {
   SELECTION_MODULE_BCR_VERSION="${legacy_module_versions[BCR]}"
   SELECTION_MODULE_CUSTOTA="${ADDITIONALS[CUSTOTA]}"
   SELECTION_MODULE_CUSTOTA_VERSION="${legacy_module_versions[CUSTOTA]}"
-  SELECTION_MODULE_FDROID_PRIVILEGED_EXTENSION="${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}"
   SELECTION_MODULE_MICROG="${ADDITIONALS[MICROG]}"
   SELECTION_MODULE_MSD="${ADDITIONALS[MSD]}"
   SELECTION_MODULE_MSD_VERSION="${legacy_module_versions[MSD]}"
   SELECTION_MODULE_OEMUNLOCKONBOOT="${ADDITIONALS[OEMUNLOCKONBOOT]}"
   SELECTION_MODULE_OEMUNLOCKONBOOT_VERSION="${legacy_module_versions[OEMUNLOCKONBOOT]}"
   SELECTION_DISABLE_SYSTEM_UPDATER="${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}"
+  SELECTION_MODULE_MICROG_SPOOF_PATCH="${ADDITIONALS[MICROG_SPOOF_PATCH]}"
+  SELECTION_MICROG_SPOOF_PATCH_ADAPTER_SHA256="${microg_spoof_patch_adapter_digest}"
+  SELECTION_MICROG_SPOOF_PATCH_CERT_SHA256="${microg_spoof_patch_cert_digest}"
   SELECTION_MODULE_SHIZUKU="${ADDITIONALS[SHIZUKU]}"
   SELECTION_SHIZUKU_LOCK_SHA256="${shizuku_lock_digest}"
   SELECTION_SHIZUKU_ADAPTER_SHA256="${shizuku_adapter_digest}"
   SELECTION_SHIZUKU_ROOT_MODE="${shizuku_root_mode}"
+  SELECTION_MODULE_SNATCHLOCK="${ADDITIONALS[SNATCHLOCK]}"
+  SELECTION_SNATCHLOCK_LOCK_SHA256="${snatchlock_lock_digest}"
+  SELECTION_SNATCHLOCK_ADAPTER_SHA256="${snatchlock_adapter_digest}"
   SELECTION_MODULE_EXFATPROGS_FSCK="${ADDITIONALS[EXFATPROGS_FSCK]}"
   SELECTION_EXFATPROGS_FSCK_LOCK_SHA256="${exfatprogs_fsck_lock_digest}"
   SELECTION_EXFATPROGS_FSCK_ADAPTER_SHA256="${exfatprogs_fsck_adapter_digest}"
@@ -451,8 +557,11 @@ function module_selection_fingerprint() {
   SELECTION_EXFATPROGS_FSCK_PROVENANCE_SHA256="${exfatprogs_fsck_provenance_digest}"
   SELECTION_MODULE_FSCK_SYSFS_SEPOLICY="${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}"
   SELECTION_FSCK_SYSFS_SEPOLICY_ADAPTER_SHA256="${fsck_sysfs_sepolicy_adapter_digest}"
+  SELECTION_MSD_PDX235_POLICY_SHA256="${msd_pdx235_policy_digest}"
+  SELECTION_MSD_PDX235_POLICY_ENABLED="${pdx235_msd_enabled}"
   SELECTION_BOOT_ANIMATION="${ADDITIONALS[BOOT_ANIMATION]}"
   SELECTION_BOOT_ANIMATION_SHA256="${boot_animation_digest}"
+  SELECTION_ADAPTER_EXTENSION_SHA256="${adapter_extension_digest}"
 
   MODULE_SELECTION_FINGERPRINT="$(selection_variant_fingerprint)"
 

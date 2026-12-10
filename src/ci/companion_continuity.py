@@ -11,7 +11,9 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 import re
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -57,6 +59,52 @@ def file_digest(path: Path) -> str:
     require(path.is_file() and not path.is_symlink(), f"Missing or unsafe artifact: {path}")
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+class VerifiedOutputBinding:
+    """Bind the fresh native-helper report after the guarded helper exits."""
+
+    def __init__(self, report: Path, outputs: list[Path]):
+        require(len(outputs) in (1, 2) and len({path.name for path in outputs}) == len(outputs),
+                "Expected one or two distinct OTA filenames")
+        require(not os.path.lexists(report), "Refusing a pre-existing microG patch report")
+        self.report = report
+        self.outputs = outputs
+        self.snapshots = {}
+
+    def verification_started(self, output: Path) -> None:
+        require(output not in self.snapshots, "Duplicate output verification")
+        self.snapshots[output] = self.identity(output.lstat())
+
+    @staticmethod
+    def identity(info: os.stat_result) -> tuple:
+        require(stat.S_ISREG(info.st_mode) and info.st_size > 0,
+                "Expected a nonempty regular OTA file")
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+    def bind(self) -> tuple[dict, list[dict]]:
+        require(set(self.snapshots) == set(self.outputs), "Missing verified OTA output")
+        outputs = []
+        for path in self.outputs:
+            expected = self.snapshots[path]
+            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                require(self.identity(os.fstat(stream.fileno())) == expected,
+                        f"OTA changed during or after verification: {path.name}")
+                sha256 = hashlib.file_digest(stream, "sha256").hexdigest()
+                require(self.identity(os.fstat(stream.fileno())) == expected
+                        and self.identity(path.lstat()) == expected,
+                        f"OTA changed while binding verification: {path.name}")
+            outputs.append({"artifact_name": path.name, "sha256": sha256})
+        require(self.report.is_file() and not self.report.is_symlink(), "Fresh helper report is missing")
+        with self.report.open("rb") as stream:
+            report = parse_json(stream.read(MAX_JSON + 1))
+        require(isinstance(report, dict) and report.get("schema_version") == 1
+                and isinstance(report.get("selected_modules"), list)
+                and "microg" in report["selected_modules"]
+                and "modos_verified_outputs" not in report,
+                "Unexpected native microG patch report")
+        report["modos_verified_outputs"] = outputs
+        return report, outputs
 
 
 def sha(value) -> bool:

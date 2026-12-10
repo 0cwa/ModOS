@@ -15,7 +15,7 @@ declare -a CAPTURED_ARGS=()
 declare -a EXPECTED_ARGS=()
 declare -a PREPARE_STAGES=()
 PREPARE_FAILURE=""
-PREPARE_CACHE_SENTINEL=""
+PDX235_MSD_PREPARE_COUNT=0
 LOCKED_INPUTS_VALID="true"
 DIAGNOSTICS_FAILURE=false
 declare -a DIAGNOSTIC_ARGS=()
@@ -41,11 +41,6 @@ python() {
       stage="${2}"
     fi
     PREPARE_STAGES+=("${stage}")
-    if [[ "${stage}" == "artifacts-fetch" &&
-      -n "${PREPARE_CACHE_SENTINEL}" ]]; then
-      mkdir -p "$(dirname -- "${PREPARE_CACHE_SENTINEL}")"
-      touch -- "${PREPARE_CACHE_SENTINEL}"
-    fi
     [[ "${stage}" != "${PREPARE_FAILURE}" ]]
     return
   fi
@@ -53,8 +48,44 @@ python() {
   CAPTURED_ARGS=("$@")
 }
 
+python3() {
+  if [[ "${1:-}" == src/exfatprogs_fsck.py && "${2:-}" == verify-package ]]; then
+    return 0
+  fi
+  command python3 "$@"
+}
+
 verify_checked_in_locked_input() {
   [[ "${LOCKED_INPUTS_VALID}" == "true" ]]
+}
+
+# Catalog routing fixtures supply an SDK directly. The authenticated GrapheneOS
+# boundary, including the source passed to the helper, is exercised separately.
+patch_authenticated_grapheneos_source() {
+  patch_ota_with_source "${1}" "${WORKDIR}/extracted/avb_pkmd.bin" \
+    "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
+}
+
+# Capture extension routing here; the dedicated builder tests exercise the
+# real clean-commit staging boundary separately.
+prepare_adapter_extension() {
+  if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == true ||
+    "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" == true ||
+    "${ADDITIONALS[SHIZUKU]}" == true ||
+    "${ADDITIONALS[SNATCHLOCK]}" == true ||
+    "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == true ||
+    "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ||
+    ("${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME}" == pdx235) ]]; then
+    ADAPTER_EXTENSION_PATH="${WORKDIR}/adapter-extension/adapter-extension.toml"
+  else
+    ADAPTER_EXTENSION_PATH=''
+  fi
+}
+
+prepare_pdx235_msd_module() {
+  PDX235_MSD_PREPARE_COUNT=$((PDX235_MSD_PREPARE_COUNT + 1))
+  [[ "${PREPARE_FAILURE}" != pdx235-msd ]]
 }
 
 # This suite verifies orchestration/argv ordering without a full signed OTA.
@@ -166,7 +197,7 @@ assert_prepare_stages() {
   local index
 
   [[ "${#expected[@]}" -eq "${#PREPARE_STAGES[@]}" ]] ||
-    fail "${context}: wrong preparation stage count"
+    fail "${context}: expected stages [${expected[*]}], got [${PREPARE_STAGES[*]}]"
   for index in "${!expected[@]}"; do
     [[ "${expected[${index}]}" == "${PREPARE_STAGES[${index}]}" ]] ||
       fail "${context}: preparation order differs"
@@ -188,6 +219,7 @@ reset_fixture() {
 
   ROM_FAMILY="grapheneos"
   DEVICE_NAME="shiba"
+  OUTPUT_SCOPE="local-unpublished"
   GRAPHENEOS[OTA_TARGET]="fixture-ota"
   ROM_OTA_API_LEVEL=""
   OUTPUTS[PATCHED_OTA]="${WORKDIR}/patched.zip"
@@ -198,6 +230,7 @@ reset_fixture() {
   MAGISK[PREINIT]="sda10"
   INTERACTIVE_MODE="true"
   VIRTUAL_ENV="fixture"
+  ADAPTER_EXTENSION_PATH=''
 
   ADDITIONALS[CUSTOTA]="true"
   ADDITIONALS[MSD]="true"
@@ -205,23 +238,22 @@ reset_fixture() {
   ADDITIONALS[OEMUNLOCKONBOOT]="true"
   ADDITIONALS[ALTERINSTALLER]="true"
   ADDITIONALS[DISABLE_SYSTEM_UPDATER]="false"
+  ADDITIONALS[MICROG_SPOOF_PATCH]="false"
   ADDITIONALS[BOOT_ANIMATION]="false"
+  ADDITIONALS[FSCK_SYSFS_SEPOLICY]="false"
+  ADDITIONALS[EXFATPROGS_FSCK]="false"
   ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]="false"
   ADDITIONALS[MICROG]="false"
   ADDITIONALS[SHIZUKU]="false"
+  ADDITIONALS[SNATCHLOCK]="false"
   ADDITIONALS[DEBUG]="false"
   ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]="false"
   ADDITIONALS[ROOT]="false"
   ROOT_MODE=""
   RESOLVED_ROOT_MODE=""
 
-  FDROID_PRIVILEGED_EXTENSION_LOCK=""
-  FDROID_PRIVILEGED_EXTENSION_PROFILE=""
-  FDROID_PRIVILEGED_EXTENSION_CACHE=""
-  FDROID_PRIVILEGED_EXTENSION_PATCH_REPORT=""
   LOCKED_INPUTS_VALID="true"
   PREPARE_FAILURE=""
-  PREPARE_CACHE_SENTINEL=""
 
   CAPTURED_ARGS=()
   PREPARE_STAGES=()
@@ -234,6 +266,7 @@ reset_fixture() {
 set_default_expected_args() {
   EXPECTED_ARGS=(
     "${WORKDIR}/tools/my-avbroot-setup/patch.py"
+    "--release-url" "$(release_location_for_output "${OUTPUTS[PATCHED_OTA]}")"
     "--tool-runner-prefix-json" "$(executable_tool_runner_prefix_json)"
     "--input" "${WORKDIR}/fixture-ota.zip"
     "--output" "${WORKDIR}/patched.zip"
@@ -452,6 +485,25 @@ test_special_cases_remain_available() {
   assert_contains "--patch-arg=--rootless" "debug"
 }
 
+test_pdx235_msd_uses_the_signed_adapter_and_odm_collection() (
+  reset_fixture pdx235-msd-adapter
+  ROM_FAMILY=lineageos
+  DEVICE_NAME=pdx235
+  ADDITIONALS[MSD]=true
+  ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]=false
+
+  resolve_rom_profile
+  [[ "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" == true ]] ||
+    fail 'pdx235 MSD compatible policy collection'
+  run_patch
+  assert_contains '--module-msd-pdx235' 'pdx235 MSD module option'
+  assert_contains '--module-msd-pdx235-sig' 'pdx235 MSD signature option'
+  assert_not_contains '--module-msd' 'pdx235 must not invoke stock MSD policy patching'
+  assert_contains '--compatible-sepolicy' 'pdx235 ODM policy collection'
+  [[ "${PDX235_MSD_PREPARE_COUNT}" == 1 ]] ||
+    fail 'pdx235 MSD policy tool was not prepared exactly once'
+)
+
 test_disable_system_updater_module_is_optional() {
   reset_fixture disable-system-updater-enabled
   ADDITIONALS[DISABLE_SYSTEM_UPDATER]="true"
@@ -462,30 +514,39 @@ test_disable_system_updater_module_is_optional() {
   assert_pair     "--module-disable-system-updater-sig"     "${WORKDIR}/signatures/disable-system-updater.zip.sig"     "disable system updater"
 }
 
+test_microg_spoof_patch_module_is_optional() {
+  reset_fixture microg-spoof-patch-enabled
+  ADDITIONALS[MICROG_SPOOF_PATCH]="true"
+  prepare_microg_spoof_patch_module() { :; }
+
+  run_patch
+  assert_pair     "--module-microg-spoof-patch"     "${WORKDIR}/modules/microg-spoof-patch.zip"     "microg spoof patch"
+  assert_pair     "--module-microg-spoof-patch-sig"     "${WORKDIR}/signatures/microg-spoof-patch.zip.sig"     "microg spoof patch"
+}
+
 test_boot_animation_module_is_optional_and_ordered() {
-  local value
-  local -a ordered=()
+  local index archive_index=-1 signature_index=-1 extension_index=-1 rootless_index=-1
   reset_fixture boot-animation-enabled
   ADDITIONALS[BOOT_ANIMATION]="true"
   prepare_boot_animation_module() { :; }
-  set_default_expected_args
-  EXPECTED_ARGS=(
-    "${EXPECTED_ARGS[@]:0:29}"
-    "--module-boot-animation" "${WORKDIR}/modules/boot-animation.zip"
-    "${EXPECTED_ARGS[@]:29}"
-  )
-  for value in "${EXPECTED_ARGS[@]}"; do
-    if [[ "${value}" == "--patch-arg=--rootless" ]]; then
-      ordered+=(
-        "--module-boot-animation-sig"
-        "${WORKDIR}/signatures/boot-animation.zip.sig"
-      )
-    fi
-    ordered+=("${value}")
-  done
-  EXPECTED_ARGS=("${ordered[@]}")
   run_patch
-  assert_array_equals EXPECTED_ARGS CAPTURED_ARGS "boot-animation module ordering"
+  assert_pair "--module-boot-animation" "${WORKDIR}/modules/boot-animation.zip" \
+    "boot-animation archive"
+  assert_pair "--module-boot-animation-sig" "${WORKDIR}/signatures/boot-animation.zip.sig" \
+    "boot-animation signature"
+  assert_pair "--adapter-extension" "${WORKDIR}/adapter-extension/adapter-extension.toml" \
+    "boot-animation trusted adapter extension"
+  for index in "${!CAPTURED_ARGS[@]}"; do
+    case "${CAPTURED_ARGS[${index}]}" in
+      --module-boot-animation) archive_index=${index} ;;
+      --module-boot-animation-sig) signature_index=${index} ;;
+      --adapter-extension) extension_index=${index} ;;
+      --patch-arg=--rootless) rootless_index=${index} ;;
+    esac
+  done
+  ((archive_index >= 0 && archive_index < signature_index &&
+    signature_index < extension_index && extension_index < rootless_index)) ||
+    fail "boot-animation extension and legacy argument ordering changed"
 }
 
 enable_microg_fixture() {
@@ -497,7 +558,19 @@ enable_microg_fixture() {
   ROOT_MODE=""
   RESOLVED_ROOT_MODE=""
   mkdir -p "${WORKDIR}/tools/my-avbroot-setup/locks"
-  touch "${WORKDIR}/tools/my-avbroot-setup/locks/microg-${VERSION[MICROG]}.json"
+  cat >"${WORKDIR}/tools/my-avbroot-setup/locks/microg-${VERSION[MICROG]}.json" <<'JSON'
+{"schema_version":1,"modules":[{"id":"microg","version":"fixture","artifacts":[]}]}
+JSON
+  python3 - "${WORKDIR}/tools/my-avbroot-setup/locks/microg-${VERSION[MICROG]}-modos.json" <<'PY'
+import json, sys
+sys.path.insert(0, 'src')
+from microg_spoof_patch import certificate_sha256, load_certificate_der
+signer = certificate_sha256(load_certificate_der('custom/microg-companion-signer/cert.pem'))
+with open(sys.argv[1], 'w') as stream:
+    json.dump({'schema_version': 1, 'modules': [{'id': 'microg', 'version': 'fixture', 'artifacts': [{
+        'id': 'companion-apk', 'apk': {'package_name': 'com.android.vending',
+                                    'signer_sha256': signer}}]}]}, stream)
+PY
 }
 
 test_microg_locked_preparation_and_arguments() {
@@ -506,22 +579,92 @@ test_microg_locked_preparation_and_arguments() {
 
   run_patch
 
-  assert_pair "--module-lock" "${WORKDIR}/tools/my-avbroot-setup/locks/microg-${VERSION[MICROG]}.json" "microG"
-  assert_pair     "--module-profile"     "${WORKDIR}/locked-profiles/microg.toml"     "microG"
+  assert_pair "--module-lock" "${WORKDIR}/locked-profiles/selected-modules.json" "microG"
+  assert_pair     "--module-profile"     "${WORKDIR}/locked-profiles/selected-modules.toml"     "microG"
   assert_pair "--module-cache" "${WORKDIR}/locked-artifacts" "microG"
   assert_pair     "--patch-report"     "${WORKDIR}/patched.zip.microg-patch-report.json"     "microG"
   assert_not_contains "--allow-source-care-map-mismatch" "pdx235 microG cannot authorize unreviewed source"
   assert_not_contains "--module-microg" "microG legacy module"
-  assert_prepare_stages "microG preparation" artifacts-fetch
+  assert_prepare_stages "microG preparation" lock resolve artifacts-fetch artifacts-verify
 
-  grep -Fxq "rom_family = 'lineageos'"     "${WORKDIR}/locked-profiles/microg.toml" ||
+  grep -Fxq 'rom_family = "lineageos"' "${WORKDIR}/locked-profiles/selected-modules.toml" ||
     fail "microG profile did not bind LineageOS"
-  grep -Fxq "selective_signature_spoofing = true"     "${WORKDIR}/locked-profiles/microg.toml" ||
+  grep -Fxq "selective_signature_spoofing = true"     "${WORKDIR}/locked-profiles/selected-modules.toml" ||
     fail "microG profile lacks restricted spoofing capability"
-  grep -Fxq "product_priv_app = true"     "${WORKDIR}/locked-profiles/microg.toml" ||
+  grep -Fxq "product_priv_app = true"     "${WORKDIR}/locked-profiles/selected-modules.toml" ||
     fail "microG profile lacks product priv-app capability"
-  grep -Fxq "api_level = 36" "${WORKDIR}/locked-profiles/microg.toml" ||
+  grep -Fxq "api_level = 36" "${WORKDIR}/locked-profiles/selected-modules.toml" ||
     fail "microG profile lost the fixture's source SDK"
+}
+
+test_microg_signer_patch_selects_the_modos_companion_lock() {
+  reset_fixture microg-modos-lock
+  enable_microg_fixture
+  ADDITIONALS[MICROG_SPOOF_PATCH]="true"
+  prepare_microg_spoof_patch_module() { :; }
+
+  run_patch
+
+  assert_pair "--module-lock" "${WORKDIR}/locked-profiles/selected-modules.json" "ModOS Companion lock"
+  assert_pair "--module-profile" "${WORKDIR}/locked-profiles/selected-modules.toml" "ModOS Companion lock"
+  assert_pair "--module-microg-spoof-patch" "${WORKDIR}/modules/microg-spoof-patch.zip" "signer patch"
+}
+
+test_microg_signer_mismatch_stops_before_artifact_fetch() (
+  reset_fixture microg-signer-mismatch
+  enable_microg_fixture
+  ADDITIONALS[MICROG_SPOOF_PATCH]=true
+  local cert="${WORKDIR}/other-cert.der"
+  python3 - "${cert}" <<'PY'
+import sys
+from pathlib import Path
+Path(sys.argv[1]).write_bytes(b'\x30' + b'other-certificate' * 8)
+PY
+  MICROG_COMPANION_CERT="${cert}"
+  local -a args=()
+  if prepare_locked_catalog_modules args "${WORKDIR}/tools/my-avbroot-setup" >/dev/null 2>&1; then
+    fail 'a Companion certificate different from the installed APK was accepted'
+  fi
+  assert_prepare_stages 'signer mismatch must not acquire artifacts'
+  [[ "${#args[@]}" == 0 && ! -e "${WORKDIR}/locked-profiles" ]] ||
+    fail 'signer mismatch prepared an invalid image configuration'
+)
+
+
+test_scheduled_microg_and_exfat_share_one_checked_profile() {
+  reset_fixture scheduled-microg-exfat
+  enable_microg_fixture
+  ADDITIONALS[EXFATPROGS_FSCK]=true
+  ROOT_MODE=both
+  DEVICE_NAME=pdx235
+  OUTPUTS[PATCHED_OTA_MAGISK]="${WORKDIR}/patched-magisk.zip"
+  run_patch
+
+  assert_pair --module-lock "${WORKDIR}/locked-profiles/selected-modules.json" \
+    'scheduled microG and exfat lock'
+  assert_pair --module-profile "${WORKDIR}/locked-profiles/selected-modules.toml" \
+    'scheduled microG and exfat profile'
+  assert_pair --adapter-extension "${WORKDIR}/adapter-extension/adapter-extension.toml" \
+    'scheduled exfat catalog extension'
+  assert_prepare_stages 'scheduled microG and exfat resolution' \
+    lock lock resolve artifacts-fetch artifacts-verify artifacts-fetch artifacts-verify
+  python3 - "${WORKDIR}/locked-profiles/selected-modules.json" \
+    "${WORKDIR}/locked-profiles/selected-modules.toml" <<'PY'
+import json
+from pathlib import Path
+import sys
+import tomllib
+
+lock = json.loads(Path(sys.argv[1]).read_text())
+profile = tomllib.loads(Path(sys.argv[2]).read_text())
+assert [module['id'] for module in lock['modules']] == ['exfatprogs-fsck', 'microg']
+assert profile['enabled_modules'] == ['exfatprogs-fsck', 'microg']
+assert profile['api_level'] == 36
+assert profile['root_mode'] == 'rootless'
+assert profile['output_scope'] == 'local-unpublished'
+assert profile['capabilities']['selective_signature_spoofing'] is True
+assert profile['capabilities']['product_priv_app'] is True
+PY
 }
 
 test_microg_profile_uses_selected_source_sdk() (
@@ -538,9 +681,9 @@ test_microg_profile_uses_selected_source_sdk() (
   resolve_rom_profile
   fetch_rom_ota_metadata
   run_patch
-  assert_prepare_stages 'microG selected SDK preparation' artifacts-fetch
-  assert_pair --module-profile "${WORKDIR}/locked-profiles/microg.toml" 'microG selected SDK'
-  python3 - "${WORKDIR}/locked-profiles/microg.toml" <<'PY'
+  assert_prepare_stages 'microG selected SDK preparation' lock resolve artifacts-fetch artifacts-verify
+  assert_pair --module-profile "${WORKDIR}/locked-profiles/selected-modules.toml" 'microG selected SDK'
+  python3 - "${WORKDIR}/locked-profiles/selected-modules.toml" <<'PY'
 from pathlib import Path
 import sys
 import tomllib
@@ -560,7 +703,7 @@ test_microg_rejects_missing_or_invalid_source_sdk() {
     ROM_OTA_API_LEVEL="${api_level}"
     assert_patch_fails_before_execution "invalid microG source SDK: ${api_level}"
     assert_prepare_stages 'invalid SDK prevents locked artifact acquisition'
-    [[ ! -e "${WORKDIR}/locked-profiles/microg.toml" ]] ||
+    [[ ! -e "${WORKDIR}/locked-profiles/selected-modules.toml" ]] ||
       fail 'invalid source SDK produced a microG profile'
     index=$((index + 1))
   done
@@ -570,8 +713,8 @@ test_disabled_microg_does_not_require_source_sdk() {
   reset_fixture no-microg-source-sdk
   unset ROM_OTA_API_LEVEL
   local -a args=()
-  prepare_microg args "${WORKDIR}/tools/my-avbroot-setup"
-  assert_prepare_stages 'disabled microG does not acquire artifacts'
+  prepare_locked_catalog_modules args "${WORKDIR}/tools/my-avbroot-setup"
+  assert_prepare_stages 'disabled locked modules do not acquire artifacts'
   [[ "${#args[@]}" -eq 0 && ! -e "${WORKDIR}/locked-profiles" ]] ||
     fail 'disabled microG created a profile or changed patch arguments'
 }
@@ -580,19 +723,7 @@ enable_shizuku_fixture() {
   ADDITIONALS[SHIZUKU]="true"
   ROOT_MODE="rootless"
   RESOLVED_ROOT_MODE=""
-  mkdir -p "${WORKDIR}/tools/my-avbroot-setup/lib/modules"
-  cat >"${WORKDIR}/tools/my-avbroot-setup/lib/modules/__init__.py" <<'PY'
-def all_modules():
-    return legacy_cli_module_types()
-
-def legacy_cli_module_types():
-    return ()
-PY
-  cat >"${WORKDIR}/tools/my-avbroot-setup/lib/modules/registry.py" <<'PY'
-def legacy_cli_module_types():
-    result: list[type[LegacyCliModule]] = []
-    return tuple(result)
-PY
+  ROM_OTA_API_LEVEL=36
 }
 
 test_shizuku_prepares_for_supported_rom_profiles_and_provider_devices() {
@@ -618,17 +749,71 @@ test_shizuku_prepares_for_supported_rom_profiles_and_provider_devices() {
       "Shizuku ${ROM_FAMILY}/${DEVICE_NAME} selection"
     assert_pair "--module-shizuku-sig" "${WORKDIR}/signatures/shizuku.zip.sig" \
       "Shizuku ${ROM_FAMILY}/${DEVICE_NAME} signature"
+    assert_pair "--adapter-extension" "${WORKDIR}/adapter-extension/adapter-extension.toml" \
+      "Shizuku trusted adapter extension"
     assert_prepare_stages "Shizuku ${ROM_FAMILY}/${DEVICE_NAME} preparation" \
-      artifacts-fetch
+      lock resolve artifacts-fetch artifacts-verify
   done
 }
 
-test_shizuku_rejects_shared_rootless_magisk_product_image() {
-  reset_fixture shizuku-both-modes
-  ADDITIONALS[SHIZUKU]="true"
-  ROOT_MODE="both"
-  assert_patch_fails_before_execution \
-    "Shizuku cannot share one injected product image across root modes"
+test_shizuku_magisk_composes_rooted_catalog_profile() {
+  reset_fixture shizuku-magisk-catalog
+  enable_shizuku_fixture
+  ROOT_MODE=magisk
+  run_patch
+  grep -Fxq 'root_mode = "rooted"' "${WORKDIR}/locked-profiles/selected-modules.toml" ||
+    fail 'Magisk selection did not compose a rooted catalog profile'
+  [[ "${PIXENEOS_SHIZUKU_ROOT_MODE}" == rootless ]] ||
+    fail 'Magisk OTA must use the automatic Shizuku shell service'
+  assert_contains --patch-arg=--magisk 'Magisk selection retained the root patch route'
+}
+
+test_shizuku_paired_otas_share_shell_service() {
+  local family device
+  for family in grapheneos lineageos; do
+    reset_fixture "shizuku-pair-${family}"
+    enable_shizuku_fixture
+    ROOT_MODE="both"
+    ROM_FAMILY="${family}"
+    device=shiba
+    [[ "${family}" != lineageos ]] || device=pdx235
+    DEVICE_NAME="${device}"
+    OUTPUTS[PATCHED_OTA_MAGISK]="${WORKDIR}/patched-magisk.zip"
+    run_patch
+    [[ "${PIXENEOS_SHIZUKU_ROOT_MODE}" == rootless ]] ||
+      fail "${family} paired OTA must use the automatic Shizuku shell service"
+    grep -Fxq 'root_mode = "rootless"' "${WORKDIR}/locked-profiles/selected-modules.toml" ||
+      fail "${family} paired OTA did not resolve a rootless catalog profile"
+    assert_pair "--module-shizuku" "${WORKDIR}/modules/shizuku.zip" "shared Shizuku payload"
+    assert_pair "--secondary-output" "${OUTPUTS[PATCHED_OTA_MAGISK]}" "paired Magisk OTA"
+    assert_not_contains '--patch-arg=--magisk' 'primary OTA stays rootless'
+    assert_contains '--secondary-patch-arg=--magisk' 'secondary OTA still patches Magisk'
+  done
+}
+
+test_snatchlock_pilot_uses_locked_apk_only_for_local_output() {
+  reset_fixture snatchlock-local
+  ADDITIONALS[SNATCHLOCK]=true
+  ROM_OTA_API_LEVEL=36
+  run_patch
+
+  assert_pair "--module-snatchlock" "${WORKDIR}/modules/snatchlock.zip" "SnatchLock marker"
+  assert_pair "--module-snatchlock-sig" "${WORKDIR}/signatures/snatchlock.zip.sig" "SnatchLock signature marker"
+  assert_pair "--adapter-extension" "${WORKDIR}/adapter-extension/adapter-extension.toml" "SnatchLock trusted extension"
+  assert_prepare_stages "SnatchLock verification" lock resolve artifacts-fetch artifacts-verify
+  grep -Fxq 'snatchlock' "${WORKDIR}/locked-profiles/selected-modules.txt" ||
+    fail "SnatchLock was omitted from the locked catalog profile"
+
+  reset_fixture snatchlock-published
+  ADDITIONALS[SNATCHLOCK]=true
+  ROM_OTA_API_LEVEL=36
+  OUTPUT_SCOPE=published
+  if patch_ota >"${WORKDIR}/rejected.log" 2>&1; then
+    fail "published output accepted the SnatchLock pilot"
+  fi
+  grep -q 'SnatchLock preload pilot requires local-unpublished' "${WORKDIR}/rejected.log" ||
+    fail "SnatchLock rejected published output for the wrong reason"
+  [[ "${#PREPARE_STAGES[@]}" -eq 0 ]] || fail "published SnatchLock started catalog verification"
 }
 
 test_lineage_both_modes_clear_vbmeta_flags() {
@@ -812,45 +997,6 @@ assert not scratch.exists(), 'Empty helper scratch parent was retained'
 PYTHON
 )
 
-test_microg_and_fdroid_locked_modes_conflict() {
-  reset_fixture microg-fdroid-conflict
-  enable_microg_fixture
-  enable_fdroid_fixture
-
-  assert_patch_fails_before_execution "microG/F-Droid locked bundle conflict"
-}
-
-enable_fdroid_fixture() {
-  ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]="true"
-  FDROID_PRIVILEGED_EXTENSION_LOCK="${WORKDIR}/fdroid.lock.json"
-  FDROID_PRIVILEGED_EXTENSION_PROFILE="${WORKDIR}/fdroid.profile.toml"
-  touch \
-    "${FDROID_PRIVILEGED_EXTENSION_LOCK}" \
-    "${FDROID_PRIVILEGED_EXTENSION_PROFILE}"
-}
-
-test_fdroid_locked_preparation_and_arguments() {
-  reset_fixture fdroid-enabled
-  enable_fdroid_fixture
-  run_patch
-
-  assert_prepare_stages \
-    "F-Droid preparation" \
-    resolve artifacts-fetch artifacts-verify
-  assert_pair \
-    "--module-lock" "${FDROID_PRIVILEGED_EXTENSION_LOCK}" "F-Droid"
-  assert_pair \
-    "--module-profile" "${FDROID_PRIVILEGED_EXTENSION_PROFILE}" "F-Droid"
-  assert_pair \
-    "--module-cache" "${WORKDIR}/locked-artifacts" "F-Droid"
-  assert_pair \
-    "--patch-report" "${OUTPUTS[PATCHED_OTA]}.patch-report.json" "F-Droid"
-  assert_not_contains \
-    "--module-fdroid-privileged-extension" "F-Droid legacy archive"
-  assert_not_contains \
-    "--module-fdroid-privileged-extension-sig" "F-Droid legacy signature"
-}
-
 assert_patch_fails_before_execution() {
   local context="${1}"
 
@@ -861,88 +1007,19 @@ assert_patch_fails_before_execution() {
     fail "${context}: patch command was executed"
 }
 
-test_fdroid_missing_or_untracked_inputs_fail_closed() {
-  reset_fixture fdroid-missing-inputs
-  ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]="true"
-  assert_patch_fails_before_execution "missing locked inputs"
-  assert_prepare_stages "missing locked inputs"
-
-  reset_fixture fdroid-untracked-inputs
-  enable_fdroid_fixture
-  LOCKED_INPUTS_VALID="false"
-  assert_patch_fails_before_execution "untracked locked inputs"
-  assert_prepare_stages "untracked locked inputs"
-
-  reset_fixture fdroid-missing-module-tool
-  enable_fdroid_fixture
-  rm -f -- "${WORKDIR}/tools/my-avbroot-setup/module-tool.py"
-  assert_patch_fails_before_execution "missing locked module tool"
-  assert_prepare_stages "missing locked module tool"
-}
-
-test_fdroid_preparation_precedes_ota_extraction() (
-  local event_log
-  local -a expected_events=(prepare-start prepare-complete extract)
-  local -a actual_events=()
-
-  reset_fixture fdroid-before-extraction
-  enable_fdroid_fixture
-  rm -f -- \
-    "${WORKDIR}/extracted/avb_pkmd.bin" \
-    "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
-  event_log="${WORKDIR}/events"
-
-  prepare_fdroid_privileged_extension() {
-    printf '%s\n' prepare-start >>"${event_log}"
-    printf '%s\n' prepare-complete >>"${event_log}"
-  }
-
-  extract_official_keys() {
-    [[ "$(tail -n 1 -- "${event_log}")" == 'prepare-complete' ]] ||
-      fail "OTA extraction started before locked preparation completed"
-    printf '%s\n' extract >>"${event_log}"
-    mkdir -p -- "${WORKDIR}/extracted/ota/META-INF/com/android"
-    touch -- \
-      "${WORKDIR}/extracted/avb_pkmd.bin" \
-      "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
-  }
-
-  run_patch
-  mapfile -t actual_events <"${event_log}"
-  assert_array_equals \
-    expected_events actual_events "F-Droid before OTA extraction"
+test_fdroid_extension_request_is_rejected() (
+  reset_fixture retired-fdroid
+  ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]=true
+  assert_patch_fails_before_execution "retired F-Droid extension"
+  assert_prepare_stages "retired F-Droid extension"
 )
 
-test_fdroid_preparation_failure_prevents_ota_extraction() (
+test_unlocked_modules_preserve_extraction_order() (
   local event_log
-
-  reset_fixture fdroid-failure-before-extraction
-  enable_fdroid_fixture
-  rm -f -- \
-    "${WORKDIR}/extracted/avb_pkmd.bin" \
-    "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
-  event_log="${WORKDIR}/events"
-
-  prepare_fdroid_privileged_extension() {
-    printf '%s\n' prepare-failed >>"${event_log}"
-    return 1
-  }
-
-  extract_official_keys() {
-    printf '%s\n' extract >>"${event_log}"
-  }
-
-  assert_patch_fails_before_execution "locked preparation before extraction"
-  [[ "$(<"${event_log}")" == 'prepare-failed' ]] ||
-    fail "OTA extraction ran after locked preparation failed"
-)
-
-test_fdroid_disabled_preserves_legacy_extraction_order() (
-  local event_log
-  local -a expected_events=(extract prepare)
+  local -a expected_events=(extract)
   local -a actual_events=()
 
-  reset_fixture fdroid-disabled-extraction
+  reset_fixture unlocked-extraction
   set_default_expected_args
   rm -f -- \
     "${WORKDIR}/extracted/avb_pkmd.bin" \
@@ -950,79 +1027,47 @@ test_fdroid_disabled_preserves_legacy_extraction_order() (
   event_log="${WORKDIR}/events"
 
   extract_official_keys() {
-    printf '%s\n' extract >>"${event_log}"
+    printf '%s
+' extract >>"${event_log}"
     mkdir -p -- "${WORKDIR}/extracted/ota/META-INF/com/android"
     touch -- \
       "${WORKDIR}/extracted/avb_pkmd.bin" \
       "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
   }
 
-  prepare_fdroid_privileged_extension() {
-    printf '%s\n' prepare >>"${event_log}"
-  }
-
   run_patch
   mapfile -t actual_events <"${event_log}"
   assert_array_equals \
-    expected_events actual_events "disabled F-Droid extraction order"
+    expected_events actual_events "unlocked modules extraction order"
   assert_array_equals \
-    EXPECTED_ARGS CAPTURED_ARGS "disabled F-Droid missing-key arguments"
+    EXPECTED_ARGS CAPTURED_ARGS "unlocked modules missing-key arguments"
 )
 
-test_fdroid_preparation_stages_fail_closed() {
+test_shizuku_preparation_stages_fail_closed() {
   local failure
 
-  for failure in resolve artifacts-fetch artifacts-verify; do
-    reset_fixture "fdroid-fail-${failure}"
-    enable_fdroid_fixture
+  for failure in lock resolve artifacts-fetch artifacts-verify; do
+    reset_fixture "shizuku-fail-${failure}"
+    enable_shizuku_fixture
     PREPARE_FAILURE="${failure}"
     assert_patch_fails_before_execution "failed ${failure}"
     case "${failure}" in
+    lock)
+      assert_prepare_stages "failed lock verification" lock
+      ;;
     resolve)
-      assert_prepare_stages "failed resolve" resolve
+      assert_prepare_stages "failed resolve" lock resolve
       ;;
     artifacts-fetch)
       assert_prepare_stages \
-        "failed fetch" resolve artifacts-fetch
+        "failed fetch" lock resolve artifacts-fetch
       ;;
     artifacts-verify)
       assert_prepare_stages \
-        "failed verify" resolve artifacts-fetch artifacts-verify
+        "failed verify" lock resolve artifacts-fetch artifacts-verify
       ;;
     esac
   done
-}
-
-test_fdroid_locked_paths_survive_cleanup_and_quoting() {
-  reset_fixture "fdroid paths with spaces [literal]*"
-  enable_fdroid_fixture
-  FDROID_PRIVILEGED_EXTENSION_CACHE="${WORKDIR}/extracted/extracts/cache [literal]*"
-  FDROID_PRIVILEGED_EXTENSION_PATCH_REPORT="${WORKDIR}/reports/patch report [literal]*.json"
-  PREPARE_CACHE_SENTINEL="${FDROID_PRIVILEGED_EXTENSION_CACHE}/verified-object"
-
-  run_patch
-
-  [[ -f "${PREPARE_CACHE_SENTINEL}" ]] ||
-    fail "F-Droid cache was removed after locked verification"
-  assert_pair \
-    "--module-cache" "${FDROID_PRIVILEGED_EXTENSION_CACHE}" \
-    "F-Droid quoted cache"
-  assert_pair \
-    "--patch-report" "${FDROID_PRIVILEGED_EXTENSION_PATCH_REPORT}" \
-    "F-Droid quoted report"
-}
-
-test_fdroid_enabled_does_not_reuse_legacy_output_marker() {
-  reset_fixture fdroid-legacy-marker
-  enable_fdroid_fixture
-  touch -- "${WORKDIR}/${GRAPHENEOS[OTA_TARGET]}.patched*.zip"
-
-  run_patch
-  assert_prepare_stages \
-    "enabled F-Droid legacy marker" \
-    resolve artifacts-fetch artifacts-verify
-  assert_pair "--output" "${OUTPUTS[PATCHED_OTA]}" \
-    "enabled F-Droid legacy marker"
 }
 
 test_default_arguments
@@ -1033,14 +1078,22 @@ test_bcr_dependency_acquisition_uses_effective_selection
 test_invalid_bcr_fails_before_build_side_effects
 test_module_argument_failure_prevents_helper_execution
 test_special_cases_remain_available
+test_pdx235_msd_uses_the_signed_adapter_and_odm_collection
 test_disable_system_updater_module_is_optional
+test_microg_spoof_patch_module_is_optional
 test_boot_animation_module_is_optional_and_ordered
 test_microg_locked_preparation_and_arguments
+test_microg_signer_patch_selects_the_modos_companion_lock
+test_microg_signer_mismatch_stops_before_artifact_fetch
+
+test_scheduled_microg_and_exfat_share_one_checked_profile
 test_microg_profile_uses_selected_source_sdk
 test_microg_rejects_missing_or_invalid_source_sdk
 test_disabled_microg_does_not_require_source_sdk
 test_shizuku_prepares_for_supported_rom_profiles_and_provider_devices
-test_shizuku_rejects_shared_rootless_magisk_product_image
+test_shizuku_magisk_composes_rooted_catalog_profile
+test_shizuku_paired_otas_share_shell_service
+test_snatchlock_pilot_uses_locked_apk_only_for_local_output
 test_lineage_both_modes_clear_vbmeta_flags
 test_care_map_compatibility_scope
 test_pdx235_publisher_preflight
@@ -1049,14 +1102,8 @@ test_pdx235_secondary_verification_failure_blocks_sidecars
 test_diagnostic_failure_blocks_postflight_and_sidecars
 test_existing_grapheneos_output_cannot_bypass_diagnostics
 test_helper_uses_build_filesystem_scratch
-test_microg_and_fdroid_locked_modes_conflict
-test_fdroid_locked_preparation_and_arguments
-test_fdroid_missing_or_untracked_inputs_fail_closed
-test_fdroid_preparation_precedes_ota_extraction
-test_fdroid_preparation_failure_prevents_ota_extraction
-test_fdroid_disabled_preserves_legacy_extraction_order
-test_fdroid_preparation_stages_fail_closed
-test_fdroid_locked_paths_survive_cleanup_and_quoting
-test_fdroid_enabled_does_not_reuse_legacy_output_marker
+test_fdroid_extension_request_is_rejected
+test_unlocked_modules_preserve_extraction_order
+test_shizuku_preparation_stages_fail_closed
 
 echo "module selection tests passed"

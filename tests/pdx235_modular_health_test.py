@@ -16,7 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src" / "device"))
 from modos_health.common import Context, MAX_PROBE_OUTPUT, STATUSES
-from modos_health.checks import magisk, microg, msd
+from modos_health.checks import magisk, microg, microg_spoof_patch, msd
 
 spec = importlib.util.spec_from_file_location(
     "check_pdx235_modules", ROOT / "src/device/check_pdx235_modules.py"
@@ -30,7 +30,7 @@ GOOD_XML = """<permissions>
 <permission name="android.permission.FAKE_PACKAGE_SIGNATURE"/>
 </privapp-permissions></permissions>"""
 GADGET = "/vendor/bin/hw/android.hardware.usb.gadget-service.qti"
-QTI_PROCESS = f"LABEL COMMAND\nu:r:hal_usb_qti:s0 {GADGET}\n"
+QTI_PROCESS = f"LABEL COMMAND\nu:r:vendor_hal_usb_qti:s0 {GADGET}\n"
 
 class FakeADB:
     def __init__(self):
@@ -62,7 +62,7 @@ class FakeADB:
             code, out = 0, "1\n"
         elif cmd == "getprop ro.boot.verifiedbootstate":
             code, out = 0, "yellow\n"
-        elif cmd == "getprop init.svc.vendor.usbgadget-hal":
+        elif cmd in ("getprop init.svc.vendor.usbgadget-hal", "getprop init.svc.shizuku"):
             code, out = 0, "running\n"
         elif cmd == "ps -A -o LABEL,ARGS":
             code, out = 0, QTI_PROCESS
@@ -76,6 +76,8 @@ class FakeADB:
             code, out = 0, ""
         elif cmd.startswith("pm path "):
             code, out = 0, "package:/system/priv-app/Fixture.apk\n"
+        elif cmd.startswith("test -f /system/framework/oat/arm64/services."):
+            code, out = 1, ""
         elif cmd.startswith("test -f /"):
             code, out = 0, ""
         elif cmd.startswith("cat /product/etc/permissions/"):
@@ -94,7 +96,34 @@ class HealthAuditTests(unittest.TestCase):
         self.assertEqual(set(selections), {entry[0] for entry in audit.MODULES})
         self.assertTrue(selections["microg"])
         self.assertTrue(selections["custota"])
-        self.assertFalse(selections["fdroid_privileged_extension"])
+        self.assertTrue(selections["shizuku"])
+
+    def test_shizuku_audit_distinguishes_a_stopped_service(self):
+        selected = {name: name == "shizuku" for name, _, _ in audit.MODULES}
+        for service, expected in (("running", "PASS"), ("stopped", "FAIL"), ("", "WARNING")):
+            with self.subTest(service=service):
+                ctx, fake = fake_ctx()
+                fake.overrides["getprop init.svc.shizuku"] = (0, service + "\n")
+                checks = audit.inspect(ctx, selected, "rootless")
+                self.assertEqual(next(c["status"] for c in checks
+                                      if c["module"] == "shizuku" and c["check"] == "init-service"),
+                                 expected)
+
+    def test_snatchlock_observes_preload_and_leaves_admin_enrollment_manual(self):
+        selected = {name: name == "snatchlock" for name, _, _ in audit.MODULES}
+        ctx, fake = fake_ctx()
+        package = "pm path net.yanmaani.snatchlock"
+        apk = "/product/app/SnatchLock/SnatchLock.apk"
+        fake.overrides[package] = (0, f"package:{apk}\n")
+        results = {item["check"]: item["status"] for item in audit.inspect(ctx, selected, "rootless")
+                   if item["module"] == "snatchlock"}
+        self.assertEqual(results, {
+            "snatchlock-package": "PASS",
+            "product-apk": "PASS",
+            "user-enrollment-and-detection": "NOT_TESTED",
+        })
+        self.assertIn(package, [call[-1] for call in fake.calls])
+        self.assertIn(f"test -f {apk}", [call[-1] for call in fake.calls])
 
     def test_every_enabled_module_owns_results_and_disabled_is_not_failure(self):
         ctx, fake = fake_ctx()
@@ -108,9 +137,6 @@ class HealthAuditTests(unittest.TestCase):
         self.assertTrue(all(c["status"] in STATUSES for c in checks))
         self.assertEqual(next(c["status"] for c in checks
                               if c["check"] == "privapp-dump"), "PASS")
-        self.assertEqual(next(c["status"] for c in checks
-                              if c["module"] == "fdroid_privileged_extension"),
-                         "NOT_TESTED")
         self.assertEqual(next(c["status"] for c in checks
                               if c["module"] == "fsck_sysfs_sepolicy"),
                          "NOT_TESTED")
@@ -127,14 +153,14 @@ class HealthAuditTests(unittest.TestCase):
                              for c in calls))
         self.assertEqual(calls.count("adb shell cat /proc/sys/kernel/random/boot_id"), 2)
 
-    def test_msd_qti_observation_does_not_qualify_a_replacement_domain(self):
+    def test_msd_qti_observation_matches_policy_target_but_daemon_is_unverified(self):
         ctx, fake = fake_ctx()
         checks = {c["check"]: c for c in msd.check(ctx)}
         self.assertEqual(checks["binary"]["status"], "PASS")
         self.assertEqual(checks["usb-gadget-service"]["status"], "PASS")
-        self.assertEqual(checks["usb-gadget-domain"]["status"], "WARNING")
-        self.assertIn("hal_usb_qti", checks["usb-gadget-domain"]["detail"])
-        self.assertIn("requires policy and device qualification",
+        self.assertEqual(checks["usb-gadget-domain"]["status"], "PASS")
+        self.assertIn("vendor_hal_usb_qti", checks["usb-gadget-domain"]["detail"])
+        self.assertIn("process-label observation only",
                       checks["usb-gadget-domain"]["detail"])
         self.assertEqual(checks["daemon"]["status"], "NOT_TESTED")
         self.assertEqual([call[-1] for call in fake.calls], [
@@ -149,12 +175,21 @@ class HealthAuditTests(unittest.TestCase):
             with self.subTest(executable=executable):
                 ctx, fake = fake_ctx()
                 fake.overrides[msd._PROCESSES] = (
-                    0, f"LABEL CMDLINE\nu:r:hal_usb_gadget_impl:s0 {executable}\n")
+                    0, f"LABEL CMDLINE\nu:r:vendor_hal_usb_qti:s0 {executable}\n")
                 checks = {c["check"]: c for c in msd.check(ctx)}
                 self.assertEqual(checks["usb-gadget-domain"]["status"], "PASS")
                 self.assertIn("process-label observation only",
                               checks["usb-gadget-domain"]["detail"])
                 self.assertEqual(checks["daemon"]["status"], "NOT_TESTED")
+
+    def test_msd_stock_domain_is_not_the_pdx235_policy_target(self):
+        ctx, fake = fake_ctx()
+        fake.overrides[msd._PROCESSES] = (
+            0, f"LABEL COMMAND\nu:r:hal_usb_gadget_impl:s0 {GADGET}\n"
+        )
+        result = msd._gadget_domain(ctx)
+        self.assertEqual(result["status"], "WARNING")
+        self.assertIn("differs from MSD v2.6 target vendor_hal_usb_qti", result["detail"])
 
     def test_msd_su_domain_is_a_failure(self):
         ctx, fake = fake_ctx()
@@ -179,7 +214,7 @@ class HealthAuditTests(unittest.TestCase):
 
     def test_msd_multiple_and_duplicate_process_rows_are_ambiguous(self):
         for second in (f"u:r:hal_usb_qti:s0 {GADGET}\n",
-                       "u:r:hal_usb_gadget_impl:s0 /vendor/bin/hw/android.hardware.usb.gadget-service\n"):
+                       "u:r:vendor_hal_usb_qti:s0 /vendor/bin/hw/android.hardware.usb.gadget-service\n"):
             with self.subTest(second=second):
                 ctx, fake = fake_ctx()
                 fake.overrides[msd._PROCESSES] = (0, QTI_PROCESS + second)
@@ -188,7 +223,7 @@ class HealthAuditTests(unittest.TestCase):
                 self.assertIn("ambiguous", result["detail"])
 
     def test_msd_unreadable_or_malformed_label_does_not_pass(self):
-        for label in ("?", "u:object_r:hal_usb_gadget_impl:s0", "u:r:hal_usb_gadget_impl"):
+        for label in ("?", "u:object_r:vendor_hal_usb_qti:s0", "u:r:vendor_hal_usb_qti"):
             with self.subTest(label=label):
                 ctx, fake = fake_ctx()
                 fake.overrides[msd._PROCESSES] = (0, f"LABEL COMMAND\n{label} {GADGET}\n")
@@ -199,7 +234,7 @@ class HealthAuditTests(unittest.TestCase):
     def test_msd_truncated_capture_never_establishes_unique_target(self):
         ctx, fake = fake_ctx()
         fake.overrides[msd._PROCESSES] = (
-            0, f"LABEL COMMAND\nu:r:hal_usb_gadget_impl:s0 {GADGET}\n"
+            0, f"LABEL COMMAND\nu:r:vendor_hal_usb_qti:s0 {GADGET}\n"
                + "u:r:untrusted_app:s0 private.app --secret=PRIVATE\n" * 1000)
         result = msd._gadget_domain(ctx)
         self.assertEqual(result["status"], "WARNING")
@@ -212,7 +247,7 @@ class HealthAuditTests(unittest.TestCase):
     def test_msd_incomplete_final_process_row_is_not_accepted(self):
         ctx, fake = fake_ctx()
         fake.overrides[msd._PROCESSES] = (
-            0, f"LABEL COMMAND\nu:r:hal_usb_gadget_impl:s0 {GADGET}")
+            0, f"LABEL COMMAND\nu:r:vendor_hal_usb_qti:s0 {GADGET}")
         result = msd._gadget_domain(ctx)
         self.assertEqual(result["status"], "WARNING")
         self.assertIn("truncated", result["detail"])
@@ -248,6 +283,25 @@ class HealthAuditTests(unittest.TestCase):
                 result = msd._gadget_service(ctx)
                 self.assertEqual(result["status"], "WARNING")
                 self.assertNotIn("private", result["detail"])
+
+    def test_signer_patch_requires_stale_services_aot_to_be_gone(self):
+        ctx, fake = fake_ctx()
+        checks = {c["check"]: c for c in microg_spoof_patch.check(ctx)}
+        self.assertEqual(checks["companion"]["status"], "PASS")
+        for ext in ("odex", "vdex", "art"):
+            self.assertEqual(checks["stale-" + ext]["status"], "PASS")
+        self.assertEqual(checks["spoofing"]["status"], "NOT_TESTED")
+
+        fake = FakeADB()
+        fake.overrides["test -f /system/framework/oat/arm64/services.odex"] = (0, "")
+        checks = {c["check"]: c for c in microg_spoof_patch.check(fake_ctx(fake)[0])}
+        self.assertEqual(checks["stale-odex"]["status"], "FAIL")
+        self.assertEqual(checks["stale-vdex"]["status"], "PASS")
+
+        fake = FakeADB()
+        fake.overrides["test -f /system/framework/oat/arm64/services.vdex"] = (2, "")
+        checks = {c["check"]: c for c in microg_spoof_patch.check(fake_ctx(fake)[0])}
+        self.assertEqual(checks["stale-vdex"]["status"], "WARNING")
 
     def test_microg_missing_deny_is_a_failure(self):
         fake = FakeADB()

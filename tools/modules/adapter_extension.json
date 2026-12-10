@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "catalog_directories": [
+    "manifests"
+  ],
+  "catalog_manifests": [
+    {
+      "source_path": "tools/modules/catalog/shizuku.toml",
+      "source": "manifests/shizuku.toml",
+      "sha256": "35adfc16a76f6fa9b4d96ad651b6056e0812e5b30ab357b2059a6f7ef7bd7a58"
+    },
+    {
+      "source_path": "tools/modules/catalog/exfatprogs-fsck.toml",
+      "source": "manifests/exfatprogs-fsck.toml",
+      "sha256": "ab5d516fa06fbd2f1a9da8dfaf881bfe834635d65e1986c39e8a7b9041a1507a"
+    },
+    {
+      "source_path": "tools/modules/catalog/snatchlock.toml",
+      "source": "manifests/snatchlock.toml",
+      "sha256": "b1d5d52ec634c6975ef65aae07411164e0cb820c59dbebdb61987a4782c8e535"
+    }
+  ],
+  "adapters": [
+    {
+      "id": "boot-animation",
+      "kind": "legacy-cli",
+      "source_path": "src/boot_animation.py",
+      "source": "adapters/boot_animation.py",
+      "sha256": "78990b82b5923618a58511101951d4fca9392c8c20bec48cb2180777d0a8f209",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256"
+      ],
+      "trusted_signers": [],
+      "digest_required": true
+    },
+    {
+      "id": "disable-system-updater",
+      "kind": "legacy-cli",
+      "source_path": "src/disable_system_updater.py",
+      "source": "adapters/disable_system_updater.py",
+      "sha256": "14928159fe74d2e58ce5c1e8a255e1115fa28ec05e38ba81ebdafc0b28ce6fdd",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256"
+      ],
+      "trusted_signers": [],
+      "digest_required": true
+    },
+    {
+      "id": "shizuku",
+      "kind": "catalog-legacy",
+      "source_path": "src/shizuku.py",
+      "source": "adapters/shizuku.py",
+      "sha256": "30dc2507b69e94ca8ad3bc892ebd04664f3cadd85ca70f0905601d8892ed6270",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256",
+        "apk-signature"
+      ],
+      "trusted_signers": [
+        "268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30"
+      ],
+      "digest_required": true
+    },
+    {
+      "id": "fsck-sysfs-sepolicy",
+      "kind": "legacy-cli",
+      "source_path": "src/fsck_sysfs_sepolicy.py",
+      "source": "adapters/fsck_sysfs_sepolicy.py",
+      "sha256": "c38e92102142a1a465ce9c5ea4092420be065d71fba24d943edb6880fc2c4c2b",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256"
+      ],
+      "trusted_signers": [],
+      "digest_required": true
+    },
+    {
+      "id": "msd-pdx235",
+      "kind": "legacy-cli",
+      "source_path": "src/msd_pdx235.py",
+      "source": "adapters/msd_pdx235.py",
+      "sha256": "3eb68a164016422d01c8f07a57a040805b02f91b3f16a411639de38829a79262",
+      "target": "_module_class",
+      "verification_schemes": [
+        "ssh-signature"
+      ],
+      "trusted_signers": [
+        "ssh-ed25519-sha256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA"
+      ],
+      "digest_required": false
+    },
+    {
+      "id": "exfatprogs-fsck",
+      "kind": "catalog-legacy",
+      "source_path": "src/exfatprogs_fsck.py",
+      "source": "adapters/exfatprogs_fsck.py",
+      "sha256": "2415b48945e9baf8cbfffc49e3c06b670432bfd249713337bff5fa116e8285f9",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256"
+      ],
+      "trusted_signers": [],
+      "digest_required": true
+    },
+    {
+      "id": "microg-spoof-patch",
+      "kind": "legacy-cli",
+      "source_path": "src/microg_spoof_patch.py",
+      "source": "adapters/microg_spoof_patch.py",
+      "sha256": "07ffe5726f4c47b884889272682a0cdd017ab3620ae2729c3fe93b5148e31c66",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256"
+      ],
+      "trusted_signers": [],
+      "digest_required": true
+    },
+    {
+      "id": "snatchlock",
+      "kind": "catalog-legacy",
+      "source_path": "src/snatchlock.py",
+      "source": "adapters/snatchlock.py",
+      "sha256": "78c9b82b563ef316405dbab6be2bbfd7fdd7eac4ee4a01d5c4f9037d4e214496",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256",
+        "apk-signature"
+      ],
+      "trusted_signers": [
+        "799bcac8a1aaa20c6d22f1c803b8ac8826e2459d85ccf75171c6492a175abe32"
+      ],
+      "digest_required": true
+    }
+  ]
+}

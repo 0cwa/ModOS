@@ -8,6 +8,7 @@ source src/declarations.sh
 _util_functions_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${_util_functions_source_dir}/config_schema.sh"
 source "${_util_functions_source_dir}/source_care_map_policy.sh"
+source "${_util_functions_source_dir}/source_ota.sh"
 unset _util_functions_source_dir
 source src/exchange.sh
 source src/fetcher.sh
@@ -227,8 +228,10 @@ function append_enabled_module_arguments() {
     "oemunlockonboot:OEMUNLOCKONBOOT"
     "alterinstaller:ALTERINSTALLER"
     "disable-system-updater:DISABLE_SYSTEM_UPDATER"
+    "microg-spoof-patch:MICROG_SPOOF_PATCH"
     "boot-animation:BOOT_ANIMATION"
     "shizuku:SHIZUKU"
+    "snatchlock:SNATCHLOCK"
     "fsck-sysfs-sepolicy:FSCK_SYSFS_SEPOLICY"
     "exfatprogs-fsck:EXFATPROGS_FSCK"
   )
@@ -243,83 +246,68 @@ function append_enabled_module_arguments() {
   done
 
   for module in "${enabled_modules[@]}"; do
-    args_ref+=("--module-${module}" "${WORKDIR}/modules/${module}.zip")
+    if [[ "${module}" == msd && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]]; then
+      args_ref+=("--module-msd-pdx235" "${WORKDIR}/modules/msd.zip")
+    else
+      args_ref+=("--module-${module}" "${WORKDIR}/modules/${module}.zip")
+    fi
   done
 
   for module in "${enabled_modules[@]}"; do
-    args_ref+=("--module-${module}-sig" "${WORKDIR}/signatures/${module}.zip.sig")
+    if [[ "${module}" == msd && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]]; then
+      args_ref+=("--module-msd-pdx235-sig" "${WORKDIR}/signatures/msd.zip.sig")
+    else
+      args_ref+=("--module-${module}-sig" "${WORKDIR}/signatures/${module}.zip.sig")
+    fi
   done
+}
+
+# Stage the exact reviewed extension inputs outside the pinned helper source.
+# The builder requires every source, catalog manifest and its own policy to be
+# clean committed ModOS inputs with the digest declared by the extension index.
+function prepare_adapter_extension() {
+  local helper_root="${1}"
+  local repository_root output_dir pdx235_msd_enabled=false
+  if [[ "${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
+    "${DEVICE_NAME:-}" == pdx235 ]]; then
+    pdx235_msd_enabled=true
+  fi
+  if [[ "${ADDITIONALS[BOOT_ANIMATION]}" != true &&
+    "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" != true &&
+    "${ADDITIONALS[MICROG_SPOOF_PATCH]}" != true &&
+    "${ADDITIONALS[SHIZUKU]}" != true &&
+    "${ADDITIONALS[SNATCHLOCK]:-false}" != true &&
+    "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" != true &&
+    "${ADDITIONALS[EXFATPROGS_FSCK]}" != true &&
+    "${pdx235_msd_enabled}" != true ]]; then
+    ADAPTER_EXTENSION_PATH=''
+    return 0
+  fi
+  repository_root="$(git rev-parse --show-toplevel)" || return 1
+  output_dir="${WORKDIR}/adapter-extension"
+  ADAPTER_EXTENSION_PATH="$(python3 tools/modules/build_adapter_extension.py \
+    --repository-root "${repository_root}" \
+    --helper-root "${helper_root}" \
+    --output "${output_dir}")" || return 1
+  export ADAPTER_EXTENSION_PATH
 }
 
 # Validate and register the optional local boot-animation module before any
 # patch command runs, using the pinned helper's LegacyCliModule registry.
 function prepare_boot_animation_module() {
-  local helper_root="${1}"
-  local payload_path dark_payload_path init_file registry_file module_source
-
   if [[ "${ADDITIONALS[BOOT_ANIMATION]}" != 'true' ]]; then
     return 0
   fi
-
   _resolve_boot_animation_payloads || return 1
-  payload_path="${BOOT_ANIMATION_LIGHT_PAYLOAD}"
-  dark_payload_path="${BOOT_ANIMATION_DARK_PAYLOAD}"
-
+  local payload_path="${BOOT_ANIMATION_LIGHT_PAYLOAD}"
+  local dark_payload_path="${BOOT_ANIMATION_DARK_PAYLOAD}"
   if ! python3 src/boot_animation.py validate "${payload_path}" >/dev/null ||
     ! python3 src/boot_animation.py validate "${dark_payload_path}" >/dev/null; then
     echo "Error: boot animation validation failed; refusing to patch." >&2
     return 1
   fi
-
-  init_file="${helper_root}/lib/modules/__init__.py"
-  registry_file="${helper_root}/lib/modules/registry.py"
-  module_source="${helper_root}/lib/modules/boot_animation.py"
-  if [[ ! -f "${init_file}" || -L "${init_file}" ]]; then
-    echo "Error: pinned patch helper lacks its module registry." >&2
-    return 1
-  fi
-  if [[ ! -d "${helper_root}/lib/modules" || -L "${helper_root}/lib/modules" ]]; then
-    echo "Error: pinned patch helper has no safe module directory." >&2
-    return 1
-  fi
-  if [[ ! -f "${registry_file}" || -L "${registry_file}" ]]; then
-    echo "Error: pinned patch helper lacks its legacy module registry." >&2
-    return 1
-  fi
-  if [[ -L "${module_source}" ]]; then
-    echo "Error: pinned patch helper has an unsafe boot-animation module path." >&2
-    return 1
-  fi
-
-  cp -- src/boot_animation.py "${module_source}" || return 1
-  if ! grep -Fq 'def all_modules' "${init_file}" ||
-    ! grep -Fq 'legacy_cli_module_types' "${init_file}" ||
-    ! grep -Fq 'def legacy_cli_module_types' "${registry_file}" ||
-    ! grep -Fq 'result: list[type[LegacyCliModule]] = []' "${registry_file}" ||
-    ! grep -Fq '    return tuple(result)' "${registry_file}"; then
-    echo "Error: unsupported pinned helper module registry API." >&2
-    return 1
-  fi
-
-  if ! grep -Fq 'from lib.modules.boot_animation import BootAnimationMod' "${registry_file}"; then
-    awk '/^    result: list\[type\[LegacyCliModule\]\] = \[\]$/ {
-      print
-      print "    from lib.modules.boot_animation import BootAnimationMod"
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-  if ! grep -Fq '    result.append(BootAnimationMod)' "${registry_file}"; then
-    awk '/^    return tuple\(result\)$/ {
-      print "    result.append(BootAnimationMod)"
-      print
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-
   mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
   : >"${WORKDIR}/modules/boot-animation.zip"
   : >"${WORKDIR}/signatures/boot-animation.zip.sig"
@@ -331,13 +319,9 @@ function prepare_boot_animation_module() {
 # This mirrors the existing boot-animation registration and deliberately avoids
 # carrying a fork-only adapter inside my-avbroot-setup.
 function prepare_disable_system_updater_module() {
-  local helper_root="${1}"
-  local init_file registry_file module_source
-
   if [[ "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" != 'true' ]]; then
     return 0
   fi
-
   case "${ROM_FAMILY}" in
     grapheneos|lineageos) ;;
     *)
@@ -345,144 +329,78 @@ function prepare_disable_system_updater_module() {
       return 1
       ;;
   esac
-
-  init_file="${helper_root}/lib/modules/__init__.py"
-  registry_file="${helper_root}/lib/modules/registry.py"
-  module_source="${helper_root}/lib/modules/disable_system_updater.py"
-
-  if [[ ! -f "${init_file}" || -L "${init_file}" ||
-    ! -f "${registry_file}" || -L "${registry_file}" ||
-    ! -d "${helper_root}/lib/modules" || -L "${helper_root}/lib/modules" ]]; then
-    echo "Error: pinned patch helper lacks a safe module registry." >&2
-    return 1
-  fi
-  if [[ -L "${module_source}" ]]; then
-    echo "Error: pinned patch helper has an unsafe updater module path." >&2
-    return 1
-  fi
-
-  cp -- src/disable_system_updater.py "${module_source}" || return 1
-  if ! grep -Fq 'def all_modules' "${init_file}" ||
-    ! grep -Fq 'legacy_cli_module_types' "${init_file}" ||
-    ! grep -Fq 'def legacy_cli_module_types' "${registry_file}" ||
-    ! grep -Fq 'result: list[type[LegacyCliModule]] = []' "${registry_file}" ||
-    ! grep -Fq '    return tuple(result)' "${registry_file}"; then
-    echo "Error: unsupported pinned helper module registry API." >&2
-    return 1
-  fi
-
-  if ! grep -Fq 'from lib.modules.disable_system_updater import DisableSystemUpdaterMod' "${registry_file}"; then
-    awk '/^    result: list\[type\[LegacyCliModule\]\] = \[\]$/ {
-      print
-      print "    from lib.modules.disable_system_updater import DisableSystemUpdaterMod"
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-  if ! grep -Fq '    result.append(DisableSystemUpdaterMod)' "${registry_file}"; then
-    awk '/^    return tuple\(result\)$/ {
-      print "    result.append(DisableSystemUpdaterMod)"
-      print
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-
   mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
   : >"${WORKDIR}/modules/disable-system-updater.zip"
   : >"${WORKDIR}/signatures/disable-system-updater.zip.sig"
   export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
 }
 
+# Register the local microG Companion signer patch. It adds one owner-supplied
+# certificate for com.android.vending to LineageOS's restricted signature
+# spoofing by patching /system/framework/services.jar (see
+# src/microg_spoof_patch.py). baksmali/smali are Java tools downloaded with a
+# pinned SHA-256; the certificate is a public build input, never a private key.
+function prepare_microg_spoof_patch_module() {
+  local cert_path tools_dir
+
+  if [[ "${ADDITIONALS[MICROG_SPOOF_PATCH]}" != 'true' ]]; then
+    return 0
+  fi
+
+  if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
+    echo "Error: the microG Companion signer patch is supported only for LineageOS." >&2
+    return 1
+  fi
+  if [[ "${ADDITIONALS[MICROG]}" != 'true' ]]; then
+    echo "Error: the microG Companion signer patch requires ADDITIONALS[MICROG]=true." >&2
+    return 1
+  fi
+  if ! command -v java >/dev/null 2>&1; then
+    echo "Error: the microG Companion signer patch requires java to run baksmali/smali." >&2
+    return 1
+  fi
+  if [[ ! "${ROM_OTA_API_LEVEL:-}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: the microG Companion signer patch requires the source OTA's SDK level." >&2
+    return 1
+  fi
+  cert_path="$(_microg_companion_cert_path)" || return 1
+  python3 src/microg_spoof_patch.py check-cert "${cert_path}" >/dev/null || return 1
+
+  tools_dir="${WORKDIR}/microg-spoof-tools"
+  mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" "${tools_dir}" || return 1
+  python3 src/microg_spoof_patch.py fetch-tools "${tools_dir}" >/dev/null || return 1
+  : >"${WORKDIR}/modules/microg-spoof-patch.zip"
+  : >"${WORKDIR}/signatures/microg-spoof-patch.zip.sig"
+  export MODOS_MICROG_COMPANION_CERT="${cert_path}"
+  export MODOS_BAKSMALI_JAR="${tools_dir}/baksmali-3.0.10-fat.jar"
+  export MODOS_SMALI_JAR="${tools_dir}/smali-3.0.10-fat.jar"
+  export MODOS_MICROG_SPOOF_API_LEVEL="${ROM_OTA_API_LEVEL}"
+}
+
 # Register the local Shizuku adapter and fetch its digest-locked official APK.
 # The adapter checks APK bytes and ExtFs checks product file-context labels;
 # no privileged permission allowlist or custom SELinux policy is added.
 function prepare_shizuku_module() {
-  local helper_root="${1}"
-  local repository_root
-  local lock_path
-  local cache_path="${WORKDIR}/locked-artifacts"
-  local expected_apk="${cache_path}/sha256/6e/6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f"
-  local module_tool="${helper_root}/module-tool.py"
-  local init_file="${helper_root}/lib/modules/__init__.py"
-  local registry_file="${helper_root}/lib/modules/registry.py"
-  local module_source="${helper_root}/lib/modules/shizuku.py"
-
   if [[ "${ADDITIONALS[SHIZUKU]}" != 'true' ]]; then
     return 0
   fi
-  repository_root="$(git rev-parse --show-toplevel)" || return 1
-  lock_path="${repository_root}/locks/shizuku-v13.6.0.json"
-  resolve_root_mode || return 1
-  if [[ "${RESOLVED_ROOT_MODE}" == 'both' ]]; then
-    echo "Error: Shizuku cannot distinguish rootless and Magisk server startup in ROOT_MODE=both." >&2
-    return 1
-  fi
-  if [[ ! -f "${module_tool}" || -L "${module_tool}" ]]; then
-    echo "Error: the pinned helper lacks the locked module tool." >&2
-    return 1
-  fi
-  if [[ ! -f "${lock_path}" || -L "${lock_path}" ||
+  if [[ ! -f locks/shizuku-v13.6.0.json || -L locks/shizuku-v13.6.0.json ||
     ! -f src/shizuku.py || -L src/shizuku.py ]]; then
     echo "Error: the Shizuku lock or adapter path is missing or unsafe." >&2
     return 1
   fi
-  if [[ ! -f "${init_file}" || -L "${init_file}" ||
-    ! -f "${registry_file}" || -L "${registry_file}" ||
-    ! -d "${helper_root}/lib/modules" || -L "${helper_root}/lib/modules" ||
-    -L "${module_source}" ]]; then
-    echo "Error: the pinned helper lacks a safe module registry path." >&2
-    return 1
-  fi
-  if ! python "${module_tool}" artifacts fetch \
-    --lock "${lock_path}" \
-    --cache "${cache_path}" \
-    --module shizuku >/dev/null; then
-    echo "Error: locked Shizuku artifact acquisition failed." >&2
-    return 1
-  fi
-
-  cp -- src/shizuku.py "${module_source}" || return 1
-  if ! grep -Fq 'def all_modules' "${init_file}" ||
-    ! grep -Fq 'legacy_cli_module_types' "${init_file}" ||
-    ! grep -Fq 'def legacy_cli_module_types' "${registry_file}" ||
-    ! grep -Fq 'result: list[type[LegacyCliModule]] = []' "${registry_file}" ||
-    ! grep -Fq '    return tuple(result)' "${registry_file}"; then
-    echo "Error: unsupported pinned helper module registry API." >&2
-    return 1
-  fi
-  if ! grep -Fq 'from lib.modules.shizuku import ShizukuMod' "${registry_file}"; then
-    awk '/^    result: list\[type\[LegacyCliModule\]\] = \[\]$/ {
-      print
-      print "    from lib.modules.shizuku import ShizukuMod"
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-  if ! grep -Fq '    result.append(ShizukuMod)' "${registry_file}"; then
-    awk '/^    return tuple\(result\)$/ {
-      print "    result.append(ShizukuMod)"
-      print
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-
   mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
   : >"${WORKDIR}/modules/shizuku.zip"
   : >"${WORKDIR}/signatures/shizuku.zip.sig"
-  export PIXENEOS_SHIZUKU_APK_PATH="${expected_apk}"
-  export PIXENEOS_SHIZUKU_ROOT_MODE="${RESOLVED_ROOT_MODE}"
+  # The shared product image uses the init-managed shell service on every flavor.
+  export PIXENEOS_SHIZUKU_ROOT_MODE=rootless
   export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
 }
 
-# Build the pinned compiled-policy helper used by the exFAT and SELinux modules.
-function build_exfatprogs_policy_patcher() {
+# Build a tool against the repository's pinned compiled-policy library.
+function build_compiled_policy_tool() {
   local repository_root="${1}"
+  local binary="${2}"
   local project_root="${repository_root}/src/exfatprogs_sepolicy"
   local target_dir="${WORKDIR}/build/exfatprogs-sepolicy"
   local toolchain cargo_bin rustc_bin rustc_version rustc_version_number patcher_path libclang_path
@@ -491,7 +409,7 @@ function build_exfatprogs_policy_patcher() {
     ! -f "${project_root}/Cargo.lock" || -L "${project_root}/Cargo.lock" ||
     ! -f "${project_root}/PROVENANCE.json" || -L "${project_root}/PROVENANCE.json" ||
     ! -f "${project_root}/src/main.rs" || -L "${project_root}/src/main.rs" ]]; then
-    echo "Error: pinned exfatprogs SELinux patcher sources are missing or unsafe." >&2
+    echo "Error: pinned compiled-policy sources are missing or unsafe." >&2
     return 1
   fi
 
@@ -500,18 +418,18 @@ function build_exfatprogs_policy_patcher() {
   if command -v rustup >/dev/null 2>&1; then
     toolchain="$(rustup show active-toolchain 2>/dev/null | awk 'NR == 1 {print $1}')" || return 1
     if [[ -z "${toolchain}" ]]; then
-      echo "Error: rustup has no active Rust toolchain for the exfatprogs policy patcher." >&2
+      echo "Error: rustup has no active Rust toolchain for ${binary}." >&2
       return 1
     fi
     cargo_bin="$(rustup which cargo --toolchain "${toolchain}")" || return 1
     rustc_bin="$(rustup which rustc --toolchain "${toolchain}")" || return 1
   else
     cargo_bin="$(command -v cargo)" || {
-      echo "Error: cargo is required to build the exfatprogs SELinux patcher." >&2
+      echo "Error: cargo is required to build ${binary}." >&2
       return 1
     }
     rustc_bin="$(command -v rustc)" || {
-      echo "Error: rustc is required to build the exfatprogs SELinux patcher." >&2
+      echo "Error: rustc is required to build ${binary}." >&2
       return 1
     }
   fi
@@ -523,35 +441,34 @@ function build_exfatprogs_policy_patcher() {
   rustc_version_number="${rustc_version#rustc }"
   rustc_version_number="${rustc_version_number%% *}"
   if [[ "${rustc_version_number}" != '1.99.1' ]]; then
-    echo "Error: the exfatprogs policy patcher requires rustc 1.99.1; selected ${rustc_version_number:-unknown}." >&2
+    echo "Error: ${binary} requires rustc 1.99.1; selected ${rustc_version_number:-unknown}." >&2
     return 1
   fi
 
   if ! env RUSTC="${rustc_bin}" CARGO_TARGET_DIR="${target_dir}" \
     LIBCLANG_PATH="${libclang_path}" \
-    "${cargo_bin}" build --locked --release --manifest-path "${project_root}/Cargo.toml"; then
-    echo "Error: the pinned exfatprogs SELinux patcher could not be built." >&2
+    "${cargo_bin}" build --locked --release --manifest-path "${project_root}/Cargo.toml" \
+      --bin "${binary}" >&2; then
+    echo "Error: ${binary} could not be built." >&2
     return 1
   fi
 
-  patcher_path="${target_dir}/release/exfatprogs-sepolicy-patcher"
+  patcher_path="${target_dir}/release/${binary}"
   if [[ ! -f "${patcher_path}" || -L "${patcher_path}" || ! -x "${patcher_path}" ]]; then
-    echo "Error: the exfatprogs SELinux patcher build output is missing or unsafe." >&2
+    echo "Error: ${binary} build output is missing or unsafe." >&2
     return 1
   fi
-  EXFATPROGS_POLICY_PATCHER_PATH="${patcher_path}"
+  printf '%s\n' "${patcher_path}"
+}
+
+function build_exfatprogs_policy_patcher() {
+  EXFATPROGS_POLICY_PATCHER_PATH="$(build_compiled_policy_tool "${1}" exfatprogs-sepolicy-patcher)"
 }
 
 # Register the independent SELinux fix module for the pdx235 image. This keeps
 # the policy repair selectable without replacing the fsck.exfat executable.
 function prepare_fsck_sysfs_sepolicy_module() {
-  local helper_root="${1}"
-  local repository_root
-  local init_file="${helper_root}/lib/modules/__init__.py"
-  local registry_file="${helper_root}/lib/modules/registry.py"
-  local module_source="${helper_root}/lib/modules/fsck_sysfs_sepolicy.py"
-  local patcher_path
-
+  local repository_root patcher_path
   if [[ "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" != 'true' ]]; then
     return 0
   fi
@@ -560,12 +477,8 @@ function prepare_fsck_sysfs_sepolicy_module() {
     return 1
   fi
   repository_root="$(git rev-parse --show-toplevel)" || return 1
-  if [[ ! -f src/fsck_sysfs_sepolicy.py || -L src/fsck_sysfs_sepolicy.py ||
-    ! -f "${init_file}" || -L "${init_file}" ||
-    ! -f "${registry_file}" || -L "${registry_file}" ||
-    ! -d "${helper_root}/lib/modules" || -L "${helper_root}/lib/modules" ||
-    -L "${module_source}" ]]; then
-    echo "Error: the fsck sysfs SELinux adapter or helper registry path is missing or unsafe." >&2
+  if [[ ! -f src/fsck_sysfs_sepolicy.py || -L src/fsck_sysfs_sepolicy.py ]]; then
+    echo "Error: the fsck sysfs SELinux adapter is missing or unsafe." >&2
     return 1
   fi
   if [[ -z "${EXFATPROGS_POLICY_PATCHER_PATH:-}" ]] &&
@@ -573,35 +486,6 @@ function prepare_fsck_sysfs_sepolicy_module() {
     return 1
   fi
   patcher_path="${EXFATPROGS_POLICY_PATCHER_PATH}"
-
-  cp -- src/fsck_sysfs_sepolicy.py "${module_source}" || return 1
-  if ! grep -Fq 'def all_modules' "${init_file}" ||
-    ! grep -Fq 'legacy_cli_module_types' "${init_file}" ||
-    ! grep -Fq 'def legacy_cli_module_types' "${registry_file}" ||
-    ! grep -Fq 'result: list[type[LegacyCliModule]] = []' "${registry_file}" ||
-    ! grep -Fq '    return tuple(result)' "${registry_file}"; then
-    echo "Error: unsupported pinned helper module registry API." >&2
-    return 1
-  fi
-  if ! grep -Fq 'from lib.modules.fsck_sysfs_sepolicy import FsckSysfsSePolicyMod' "${registry_file}"; then
-    awk '/^    result: list\[type\[LegacyCliModule\]\] = \[\]$/ {
-      print
-      print "    from lib.modules.fsck_sysfs_sepolicy import FsckSysfsSePolicyMod"
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-  if ! grep -Fq '    result.append(FsckSysfsSePolicyMod)' "${registry_file}"; then
-    awk '/^    return tuple\(result\)$/ {
-      print "    result.append(FsckSysfsSePolicyMod)"
-      print
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-
   mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
   : >"${WORKDIR}/modules/fsck-sysfs-sepolicy.zip"
   : >"${WORKDIR}/signatures/fsck-sysfs-sepolicy.zip.sig"
@@ -610,25 +494,57 @@ function prepare_fsck_sysfs_sepolicy_module() {
   export PIXENEOS_FSCK_SYSFS_POLICY_PATCHER="${patcher_path}"
 }
 
+# Build the narrowly patched MSD policy tool only for the verified pdx235
+# LineageOS gadget domain; the original signed ZIP remains the runtime payload.
+function prepare_pdx235_msd_module() {
+  local source_root tool_root result patcher_path patcher_digest
+  local libclang_identity libclang_path libclang_digest
+  if [[ "${ADDITIONALS[MSD]}" != true || "${ROM_FAMILY}" != lineageos ||
+    "${DEVICE_NAME:-}" != pdx235 ]]; then
+    return 0
+  fi
+  source_root="${WORKDIR}/tools/msd-policy-source"
+  tool_root="${WORKDIR}/build/msd-policy"
+  mkdir -p -- "${WORKDIR}/tools" || return 1
+  if [[ ! -e "${source_root}" && ! -L "${source_root}" ]]; then
+    git clone --filter=blob:none --no-checkout \
+      https://github.com/chenxiaolong/MSD.git "${source_root}" || return 1
+  fi
+  if [[ -L "${source_root}" || ! -d "${source_root}/.git" ]]; then
+    echo "Error: the pinned MSD source checkout is missing or unsafe." >&2
+    return 1
+  fi
+  git -C "${source_root}" checkout --detach \
+    93fa3264950f8359ff0f066fbfe13a4b6c7d7739 || return 1
+  libclang_identity="$(resolve_libclang_identity)" || return 1
+  libclang_path="$(sed -n 's/^libclang_path=//p' <<<"${libclang_identity}")"
+  libclang_digest="$(sed -n 's/^libclang_sha256=//p' <<<"${libclang_identity}")"
+  if [[ ! "${libclang_digest}" =~ ^[0-9a-f]{64}$ || ! -f "${libclang_path}" ||
+    -L "${libclang_path}" ]]; then
+    echo "Error: selected libclang identity is missing or unsafe." >&2
+    return 1
+  fi
+  result="$(python3 tools/modules/build_msd_policy_patcher.py \
+    --source "${source_root}" --target "${tool_root}" \
+    --libclang-path "${libclang_path}" --libclang-sha256 "${libclang_digest}")" || return 1
+  IFS=$'\t' read -r patcher_path patcher_digest <<<"${result}"
+  if [[ -z "${patcher_path}" || ! "${patcher_digest}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Error: the compiled MSD policy patcher did not report a valid output." >&2
+    return 1
+  fi
+  export PIXENEOS_ROM_FAMILY="${ROM_FAMILY}"
+  export PIXENEOS_DEVICE_NAME="${DEVICE_NAME}"
+  export MODOS_MSD_POLICY_PATCHER="${patcher_path}"
+  export MODOS_MSD_POLICY_PATCHER_SHA256="${patcher_digest}"
+}
+
 # Register the locked Termux exfatprogs binary adapter for the one supported
 # LineageOS device. The package lock pins the exact aarch64 .deb; the adapter
 # extracts only fsck.exfat and runs no package scripts.
 function prepare_exfatprogs_fsck_module() {
-  local helper_root="${1}"
-  local repository_root
-  local lock_path
-  local cache_path="${WORKDIR}/locked-artifacts"
-  local package_sha256='b177a2254245170dac3dab200e972e8dc7ac06777713d033da8e1516e32685e9'
-  local expected_package="${cache_path}/sha256/${package_sha256:0:2}/${package_sha256}"
-  local module_tool="${helper_root}/module-tool.py"
-  local init_file="${helper_root}/lib/modules/__init__.py"
-  local registry_file="${helper_root}/lib/modules/registry.py"
-  local module_source="${helper_root}/lib/modules/exfatprogs_fsck.py"
-
   if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" != 'true' ]]; then
     return 0
   fi
-
   if [[ "${ROM_FAMILY}" != 'lineageos' || "${DEVICE_NAME:-}" != 'pdx235' ]]; then
     echo "Error: exfatprogs fsck replacement is supported only for LineageOS pdx235." >&2
     return 1
@@ -640,68 +556,14 @@ function prepare_exfatprogs_fsck_module() {
   if [[ "${OUTPUT_SCOPE:-}" == published ]]; then
     require_verified_exfat_source_bundle || return 1
   fi
-  repository_root="$(git rev-parse --show-toplevel)" || return 1
-  lock_path="${repository_root}/locks/exfatprogs-termux-v1.4.3.json"
-  if [[ ! -f "${module_tool}" || -L "${module_tool}" ]]; then
-    echo "Error: the pinned helper lacks the locked module tool." >&2
-    return 1
-  fi
-  if [[ ! -f "${lock_path}" || -L "${lock_path}" ||
+  if [[ ! -f locks/exfatprogs-termux.json || -L locks/exfatprogs-termux.json ||
     ! -f src/exfatprogs_fsck.py || -L src/exfatprogs_fsck.py ]]; then
     echo "Error: the exfatprogs lock or adapter path is missing or unsafe." >&2
     return 1
   fi
-  if [[ ! -f "${init_file}" || -L "${init_file}" ||
-    ! -f "${registry_file}" || -L "${registry_file}" ||
-    ! -d "${helper_root}/lib/modules" || -L "${helper_root}/lib/modules" ||
-    -L "${module_source}" ]]; then
-    echo "Error: the pinned helper lacks a safe module registry path." >&2
-    return 1
-  fi
-  if ! python "${module_tool}" lock verify --lock "${lock_path}" >/dev/null; then
-    echo "Error: the exfatprogs package lock failed validation." >&2
-    return 1
-  fi
-  if ! python "${module_tool}" artifacts fetch \
-    --lock "${lock_path}" \
-    --cache "${cache_path}" \
-    --module exfatprogs-fsck >/dev/null; then
-    echo "Error: locked exfatprogs package acquisition failed." >&2
-    return 1
-  fi
-  if ! python3 src/exfatprogs_fsck.py verify-package "${expected_package}" >/dev/null; then
-    echo "Error: locked exfatprogs package failed extraction or ELF validation." >&2
-    return 1
-  fi
-
-  cp -- src/exfatprogs_fsck.py "${module_source}" || return 1
-  if ! grep -Fq 'def all_modules' "${init_file}" ||
-    ! grep -Fq 'legacy_cli_module_types' "${init_file}" ||
-    ! grep -Fq 'def legacy_cli_module_types' "${registry_file}" ||
-    ! grep -Fq 'result: list[type[LegacyCliModule]] = []' "${registry_file}" ||
-    ! grep -Fq '    return tuple(result)' "${registry_file}"; then
-    echo "Error: unsupported pinned helper module registry API." >&2
-    return 1
-  fi
-  if ! grep -Fq 'from lib.modules.exfatprogs_fsck import ExfatprogsFsckMod' "${registry_file}"; then
-    awk '/^    result: list\[type\[LegacyCliModule\]\] = \[\]$/ {
-      print
-      print "    from lib.modules.exfatprogs_fsck import ExfatprogsFsckMod"
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-  if ! grep -Fq '    result.append(ExfatprogsFsckMod)' "${registry_file}"; then
-    awk '/^    return tuple\(result\)$/ {
-      print "    result.append(ExfatprogsFsckMod)"
-      print
-      next
-    }
-    {print}' "${registry_file}" >"${registry_file}.tmp" || return 1
-    mv -- "${registry_file}.tmp" "${registry_file}" || return 1
-  fi
-
+  local package_sha256
+  package_sha256="$(python3 src/exfatprogs_fsck.py package-sha256)" || return 1
+  local expected_package="${WORKDIR}/locked-artifacts/sha256/${package_sha256:0:2}/${package_sha256}"
   mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
   : >"${WORKDIR}/modules/exfatprogs-fsck.zip"
   : >"${WORKDIR}/signatures/exfatprogs-fsck.zip.sig"
@@ -711,131 +573,171 @@ function prepare_exfatprogs_fsck_module() {
   export PIXENEOS_EXFATPROGS_PACKAGE_PATH="${expected_package}"
 }
 
-# Resolve and acquire the locked F-Droid inputs before exposing them to the
+function locked_catalog_requested() {
+  [[ "${ADDITIONALS[MICROG]}" == 'true' ||
+    "${ADDITIONALS[SHIZUKU]}" == 'true' ||
+    "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
+    "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]]
+}
+
+# Resolve and acquire locked catalog inputs before exposing them to the
 # patch command. Artifact URLs and versions belong exclusively to the lock.
-function prepare_fdroid_privileged_extension() {
+function prepare_locked_catalog_modules() {
   local args_name="${1}"
   local helper_root="${2}"
+  local repository_root module_tool cache_path plan_dir combined_lock profile_path
+  local modules_path report_path api_level root_mode module lock
   local -n args_ref="${args_name}"
-  local lock_path="${FDROID_PRIVILEGED_EXTENSION_LOCK}"
-  local profile_path="${FDROID_PRIVILEGED_EXTENSION_PROFILE}"
-  local cache_path="${FDROID_PRIVILEGED_EXTENSION_CACHE:-${WORKDIR}/locked-artifacts}"
-  local report_path="${FDROID_PRIVILEGED_EXTENSION_PATCH_REPORT:-${OUTPUTS[PATCHED_OTA]}.patch-report.json}"
-  local module_tool="${helper_root}/module-tool.py"
+  local -a lock_paths=() selected_modules=()
+  local -a enabled_modules=()
 
-  if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" != 'true' ]]; then
-    return 0
-  fi
+  [[ "${ADDITIONALS[MICROG]}" == true ]] && selected_modules+=(microg)
+  [[ "${ADDITIONALS[SHIZUKU]}" == true ]] && selected_modules+=(shizuku)
+  [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]] && selected_modules+=(snatchlock)
+  [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]] && selected_modules+=(exfatprogs-fsck)
+  ((${#selected_modules[@]})) || return 0
 
-  if ! verify_fdroid_privileged_extension_inputs \
-    "${lock_path}" "${profile_path}"; then
+  if [[ ! "${ROM_OTA_API_LEVEL:-}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: locked catalog resolution requires the selected source OTA SDK level." >&2
     return 1
   fi
-  if [[ ! -f "${module_tool}" || -L "${module_tool}" ]]; then
-    echo "Error: the pinned patch helper lacks the locked module tool." >&2
-    return 1
-  fi
-
-  if ! python "${module_tool}" resolve \
-    --profile "${profile_path}" \
-    --lock "${lock_path}" \
-    --format json >/dev/null; then
-    echo "Error: F-Droid locked profile resolution failed." >&2
-    return 1
-  fi
-  if ! python "${module_tool}" artifacts fetch \
-    --lock "${lock_path}" \
-    --cache "${cache_path}" \
-    --module fdroid-privileged-extension >/dev/null; then
-    echo "Error: F-Droid locked artifact fetch failed." >&2
-    return 1
-  fi
-  if ! python "${module_tool}" artifacts verify \
-    --lock "${lock_path}" \
-    --cache "${cache_path}" \
-    --module fdroid-privileged-extension >/dev/null; then
-    echo "Error: F-Droid locked artifact verification failed." >&2
-    return 1
-  fi
-
-  args_ref+=(
-    "--module-lock" "${lock_path}"
-    "--module-profile" "${profile_path}"
-    "--module-cache" "${cache_path}"
-    "--patch-report" "${report_path}"
-  )
-}
-
-function write_microg_resolution_profile() {
-  local profile_path="${1}"
-  local root_mode='rootless'
-  local api_level="${ROM_OTA_API_LEVEL:-}"
-
-  if [[ ! "${api_level}" =~ ^[1-9][0-9]*$ ]]; then
-    echo "Error: microG resolution requires the selected source OTA's positive integer SDK level." >&2
-    return 1
-  fi
-
+  api_level="${ROM_OTA_API_LEVEL}"
   resolve_root_mode >/dev/null || return 1
-  [[ "${RESOLVED_ROOT_MODE}" != 'magisk' ]] || root_mode='rooted'
+  root_mode="${RESOLVED_ROOT_MODE}"
+  case "${root_mode}" in
+    magisk) root_mode=rooted ;;
+    both) root_mode=rootless ;;
+  esac
 
-  mkdir -p -- "$(dirname -- "${profile_path}")" || return 1
-  cat >"${profile_path}" <<EOF
-schema_version = 1
-id = 'lineageos-microg-${root_mode}'
-rom_family = 'lineageos'
-root_mode = '${root_mode}'
-abi = 'arm64-v8a'
-api_level = ${api_level}
-output_scope = '${OUTPUT_SCOPE}'
-enabled_modules = ['microg']
-acknowledgements = []
-experimental_acknowledgements = []
-
-[capabilities]
-root_providers = []
-zygisk_providers = []
-selective_signature_spoofing = true
-product_priv_app = true
-custom_init_selinux = false
-EOF
-}
-
-function prepare_microg() {
-  local args_name="${1}"
-  local helper_root="${2}"
-  local -n args_ref="${args_name}"
-  local lock_path="${helper_root}/locks/microg-${VERSION[MICROG]}.json"
-  local cache_path="${WORKDIR}/locked-artifacts"
-  local profile_path="${WORKDIR}/locked-profiles/microg.toml"
-  local report_path="${OUTPUTS[PATCHED_OTA]}.microg-patch-report.json"
-  local module_tool="${helper_root}/module-tool.py"
-
-  if [[ "${ADDITIONALS[MICROG]}" != 'true' ]]; then
-    return 0
-  fi
-  if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
-    echo "Error: microG is supported only for LineageOS." >&2
+  repository_root="$(git rev-parse --show-toplevel)" || return 1
+  module_tool="${helper_root}/module-tool.py"
+  if [[ ! -f "${module_tool}" || -L "${module_tool}" ]]; then
+    echo "Error: the pinned helper lacks the locked module tool." >&2
     return 1
   fi
-  if [[ ! -f "${lock_path}" || -L "${lock_path}" ||
-    ! -f "${module_tool}" || -L "${module_tool}" ]]; then
-    echo "Error: pinned helper lacks the reviewed microG lock/module tool." >&2
+  if [[ "${ADDITIONALS[MICROG]}" == true ]]; then
+    if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
+      echo "Error: microG is supported only for LineageOS." >&2
+      return 1
+    fi
+    lock="${helper_root}/locks/microg-${VERSION[MICROG]}.json"
+    if [[ "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ]]; then
+      local cert_path
+      lock="${helper_root}/locks/microg-${VERSION[MICROG]}-modos.json"
+      cert_path="$(_microg_companion_cert_path)" || return 1
+      python3 src/microg_spoof_patch.py check-lock "${lock}" "${cert_path}" || return 1
+    fi
+    if [[ ! -f "${lock}" || -L "${lock}" ]]; then
+      echo "Error: pinned helper lacks the reviewed microG lock." >&2
+      return 1
+    fi
+    lock_paths+=("${lock}")
+  fi
+  if [[ "${ADDITIONALS[SHIZUKU]}" == true ]]; then
+    lock="${repository_root}/locks/shizuku-v13.6.0.json"
+    if [[ "${ROM_FAMILY}" != lineageos && "${ROM_FAMILY}" != grapheneos ]]; then
+      echo "Error: Shizuku is unsupported for ROM family ${ROM_FAMILY}." >&2
+      return 1
+    fi
+    lock_paths+=("${lock}")
+  fi
+  if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]]; then
+    lock="${repository_root}/locks/exfatprogs-termux.json"
+    if [[ "${ROM_FAMILY}" != lineageos || "${DEVICE_NAME:-}" != pdx235 ]]; then
+      echo "Error: exfatprogs fsck replacement is supported only for LineageOS pdx235." >&2
+      return 1
+    fi
+    if [[ "${OUTPUT_SCOPE:-}" != local-unpublished && "${OUTPUT_SCOPE:-}" != published ]]; then
+      echo "Error: exfatprogs fsck supports local-unpublished or source-verified published output only." >&2
+      return 1
+    fi
+    [[ "${OUTPUT_SCOPE}" != published ]] || require_verified_exfat_source_bundle || return 1
+    lock_paths+=("${lock}")
+  fi
+
+  if [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]]; then
+    enforce_snatchlock_pilot "${OUTPUT_SCOPE:-}" || return 1
+    lock_paths+=("${repository_root}/locks/snatchlock-build-47.json")
+  fi
+
+  cache_path="${WORKDIR}/locked-artifacts"
+  plan_dir="${WORKDIR}/locked-profiles"
+  combined_lock="${plan_dir}/selected-modules.json"
+  profile_path="${plan_dir}/selected-modules.toml"
+  modules_path="${plan_dir}/selected-modules.txt"
+  mkdir -p -- "${plan_dir}" || return 1
+  for lock in "${lock_paths[@]}"; do
+    if [[ ! -f "${lock}" || -L "${lock}" ]] ||
+      ! PYTHONDONTWRITEBYTECODE=1 python "${module_tool}" lock verify --lock "${lock}" >/dev/null; then
+      echo "Error: a locked module input failed helper lock validation: ${lock}" >&2
+      return 1
+    fi
+  done
+
+  local -a compose_args=(
+    --lock-output "${combined_lock}"
+    --profile-output "${profile_path}"
+    --modules-output "${modules_path}"
+    --rom-family "${ROM_FAMILY}"
+    --root-mode "${root_mode}"
+    --abi arm64-v8a
+    --api-level "${api_level}"
+    --output-scope "${OUTPUT_SCOPE}"
+  )
+  for lock in "${lock_paths[@]}"; do compose_args+=(--lock "${lock}"); done
+  for module in "${selected_modules[@]}"; do compose_args+=(--selected "${module}"); done
+  if ! python3 tools/modules/compose_locked_inputs.py "${compose_args[@]}"; then
+    echo "Error: selected locked module inputs could not be composed." >&2
     return 1
   fi
-  write_microg_resolution_profile "${profile_path}" || return 1
-  python "${module_tool}" artifacts fetch \
-    --lock "${lock_path}" \
-    --cache "${cache_path}" \
-    --module microg >/dev/null || return 1
 
+  local -a resolve_args=(resolve --profile "${profile_path}" --lock "${combined_lock}" --format json)
+  [[ -z "${ADAPTER_EXTENSION_PATH:-}" ]] || resolve_args+=(--adapter-extension "${ADAPTER_EXTENSION_PATH}")
+  if ! PYTHONDONTWRITEBYTECODE=1 python "${module_tool}" "${resolve_args[@]}" >/dev/null; then
+    echo "Error: selected locked catalog profile resolution failed." >&2
+    return 1
+  fi
+  mapfile -t enabled_modules <"${modules_path}"
+  for module in "${enabled_modules[@]}"; do
+    if ! PYTHONDONTWRITEBYTECODE=1 python "${module_tool}" artifacts fetch \
+      --lock "${combined_lock}" --cache "${cache_path}" --module "${module}" >/dev/null ||
+      ! PYTHONDONTWRITEBYTECODE=1 python "${module_tool}" artifacts verify \
+      --lock "${combined_lock}" --cache "${cache_path}" --module "${module}" >/dev/null; then
+      echo "Error: locked artifact acquisition or verification failed for ${module}." >&2
+      return 1
+    fi
+  done
+  if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]]; then
+    local package_sha256
+    package_sha256="$(python3 src/exfatprogs_fsck.py package-sha256)" || return 1
+    local package_path="${cache_path}/sha256/${package_sha256:0:2}/${package_sha256}"
+    if ! python3 src/exfatprogs_fsck.py verify-package "${package_path}" >/dev/null; then
+      echo "Error: locked exfatprogs package failed extraction or ELF validation." >&2
+      return 1
+    fi
+  fi
+
+  if [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]]; then
+    # Catalog-legacy dispatch uses the CLI module paths as presence markers.
+    # Only the catalog's verified artifact is read by the adapter.
+    mkdir -p -- "${WORKDIR}/modules" "${WORKDIR}/signatures" || return 1
+    : >"${WORKDIR}/modules/snatchlock.zip" || return 1
+    : >"${WORKDIR}/signatures/snatchlock.zip.sig" || return 1
+  fi
+
+  report_path="${OUTPUTS[PATCHED_OTA]}.locked-modules-patch-report.json"
+  if [[ "${ADDITIONALS[MICROG]}" == true ]]; then
+    report_path="${OUTPUTS[PATCHED_OTA]}.microg-patch-report.json"
+  fi
   args_ref+=(
-    "--module-lock" "${lock_path}"
-    "--module-profile" "${profile_path}"
-    "--module-cache" "${cache_path}"
-    "--patch-report" "${report_path}"
+    --module-lock "${combined_lock}"
+    --module-profile "${profile_path}"
+    --module-cache "${cache_path}"
+    --patch-report "${report_path}"
   )
 }
+
+
 
 # Function to create and make the release called by main script
 function create_and_make_release() {
@@ -860,10 +762,10 @@ function create_ota() {
 
   # Generate output file names
   generate_ota_info || return 1
-  # Setup environment variables, apply the pinned compatibility transform, and
-  # install the helper's Python dependencies.
+  # Set up the native helper contract and install its Python dependencies in
+  # the work directory, outside the pristine helper source checkout.
   env_setup || return 1
-  # Smoke-test the transformed helper before touching the OTA.
+  # Check the native extension and release URL options before touching the OTA.
   helper_contract_preflight || return 1
   # Patch OTA with avbroot and afsr by leveraging my-avbroot-setup
   patch_ota
@@ -935,43 +837,43 @@ function patch_ota() {
     resolve_rom_profile || return 1
   fi
 
+  local source_ota="${WORKDIR}/${GRAPHENEOS[OTA_TARGET]}.zip"
+  if [[ "${ROM_FAMILY}" == 'grapheneos' ]] && locked_catalog_requested; then
+    patch_authenticated_grapheneos_source "${source_ota}"
+  else
+    patch_ota_with_source "${source_ota}" "${WORKDIR}/extracted/avb_pkmd.bin" \
+      "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
+  fi
+}
+
+function patch_ota_with_source() {
   if [[ "${INTERACTIVE_MODE}" != 'true' ]]; then
-    base64_decode
+    base64_decode || return 1
   fi
 
   # Set the paths
-  local ota_zip="${WORKDIR}/${GRAPHENEOS[OTA_TARGET]}"
+  local source_ota="${1}" source_avb_key="${2}" source_ota_cert="${3}" source_digest="${4:-}"
   local pkmd="${KEYS[PKMD]}"
-  local grapheneos_pkmd="${WORKDIR}/extracted/avb_pkmd.bin"
-  local grapheneos_otacert="${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
   local magisk_path="${WORKDIR}/modules/magisk.apk"
   local my_avbroot_setup="${WORKDIR}/tools/my-avbroot-setup"
   local -a locked_module_args=()
 
   # Activate the virtual environment
   if [ -z "${VIRTUAL_ENV:-}" ]; then
-    enable_venv || return 1
+    enable_venv "${my_avbroot_setup}" || return 1
   fi
 
-  if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" == 'true' &&
-    "${ADDITIONALS[MICROG]}" == 'true' ]]; then
-    echo "Error: multiple locked module bundles are not supported in one build." >&2
-    return 1
+  # Catalog and legacy extension modules are prepared against one reviewed
+  # helper extension. Locked artifacts are resolved and verified before OTA
+  # contents are unpacked.
+  prepare_adapter_extension "${my_avbroot_setup}" || return 1
+  if locked_catalog_requested; then
+    prepare_locked_catalog_modules locked_module_args "${my_avbroot_setup}" || return 1
   fi
 
-  # Locked module artifacts must be resolved, fetched, and verified before any
-  # OTA contents are unpacked. Keep the disabled path on its legacy ordering.
-  if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" == 'true' ]]; then
-    rm -rf -- "${WORKDIR}/extracted/extracts/"
-    if ! prepare_fdroid_privileged_extension \
-      locked_module_args "${my_avbroot_setup}"; then
-      return 1
-    fi
-  fi
-
-  # Extract the official public keys and certificates if not found.
-  # An extraction failure must terminate the patch request.
-  if [[ ! -e "${grapheneos_pkmd}" || ! -e "${grapheneos_otacert}" ]]; then
+  # Builds without a preauthenticated source retain the existing extraction path.
+  if [[ -z "${source_digest}" ]] &&
+    [[ ! -e "${source_avb_key}" || ! -e "${source_ota_cert}" ]]; then
     echo "Extracting official keys..."
     extract_official_keys || return 1
   fi
@@ -982,8 +884,8 @@ function patch_ota() {
   # source care-map exception is requested. The helper subsequently performs
   # full OTA signature and payload/AVB verification with that certificate.
   source_care_map_require_lineageos_pdx235_publisher \
-    "${ROM_FAMILY}" "${DEVICE_NAME:-}" "${ota_zip}.zip" \
-    "${grapheneos_otacert}" || return 1
+    "${ROM_FAMILY}" "${DEVICE_NAME:-}" "${source_ota}" \
+    "${source_ota_cert}" || return 1
 
   # Do not take the historical "output already exists" success path for this
   # affected device: it skips both helper cryptographic and care-map postflight.
@@ -1027,12 +929,12 @@ function patch_ota() {
     fi
 
     # OTA input and output
-    args+=("--input" "${ota_zip}.zip")
+    args+=("--input" "${source_ota}")
     args+=("--output" "${OUTPUTS[PATCHED_OTA]}")
 
-    # GrapheneOS public key metadata and certificate
-    args+=("--verify-public-key-avb" "${grapheneos_pkmd}")
-    args+=("--verify-cert-ota" "${grapheneos_otacert}")
+    # The helper retains its own source and output verification.
+    args+=("--verify-public-key-avb" "${source_avb_key}")
+    args+=("--verify-cert-ota" "${source_ota_cert}")
 
     # Never enable the exception just because this is LineageOS/pdx235.
     # The October 9 source publisher and filesystem fingerprints have been
@@ -1046,8 +948,8 @@ function patch_ota() {
       if active_avbroot_version="$(run_executable_tool avbroot --version)" &&
         source_care_map_exception_allowed \
           "${ROM_FAMILY}" "${DEVICE_NAME}" "${GRAPHENEOS[OTA_TARGET]}" \
-          "${ota_zip}.zip" "${active_avbroot_version}" \
-          "${grapheneos_otacert}"; then
+          "${source_ota}" "${active_avbroot_version}" \
+          "${source_ota_cert}"; then
         args+=("--allow-source-care-map-mismatch")
       fi
     fi
@@ -1061,12 +963,7 @@ function patch_ota() {
     args+=("--pass-avb-env-var" "PASSPHRASE_AVB")
     args+=("--pass-ota-env-var" "PASSPHRASE_OTA")
 
-    # Preserve the legacy cleanup ordering when locked modules are disabled.
-    # Enabled builds already cleared this tree before locked acquisition so a
-    # caller-selected cache below it remains available to patch.py.
-    if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" != 'true' ]]; then
-      rm -rf -- "${WORKDIR}/extracted/extracts/"
-    fi
+    rm -rf -- "${WORKDIR}/extracted/extracts/" || return 1
 
     # Modules and their signatures
     if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == 'true' ]] &&
@@ -1077,6 +974,10 @@ function patch_ota() {
       ! prepare_disable_system_updater_module "${my_avbroot_setup}"; then
       return 1
     fi
+    if [[ "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ]] &&
+      ! prepare_microg_spoof_patch_module "${my_avbroot_setup}"; then
+      return 1
+    fi
     if [[ "${ADDITIONALS[SHIZUKU]}" == 'true' ]] &&
       ! prepare_shizuku_module "${my_avbroot_setup}"; then
       return 1
@@ -1085,18 +986,19 @@ function patch_ota() {
       ! prepare_fsck_sysfs_sepolicy_module "${my_avbroot_setup}"; then
       return 1
     fi
+    if [[ "${ADDITIONALS[MSD]}" == 'true' && "${ROM_FAMILY}" == lineageos &&
+      "${DEVICE_NAME:-}" == pdx235 ]] &&
+      ! prepare_pdx235_msd_module; then
+      return 1
+    fi
     if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]] &&
       ! prepare_exfatprogs_fsck_module "${my_avbroot_setup}"; then
       return 1
     fi
     append_enabled_module_arguments args || return 1
-    if [[ "${ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]}" == 'true' ]]; then
-      args+=("${locked_module_args[@]}")
-    elif [[ "${ADDITIONALS[MICROG]}" == 'true' ]]; then
-      prepare_microg args "${my_avbroot_setup}" || return 1
-    elif ! prepare_fdroid_privileged_extension args "${my_avbroot_setup}"; then
-      return 1
-    fi
+    [[ -z "${ADAPTER_EXTENSION_PATH:-}" ]] ||
+      args+=(--adapter-extension "${ADAPTER_EXTENSION_PATH}")
+    args+=("${locked_module_args[@]}")
 
     if [[ "${ROM_PROFILE[CLEAR_VBMETA_FLAGS]}" == 'true' ]]; then
       args+=("--patch-arg=--clear-vbmeta-flags")
@@ -1105,7 +1007,7 @@ function patch_ota() {
     # Add debug module if unauthorized ADB is enabled
     if [[ "${ADDITIONALS[DEBUG]}" == 'true' ]]; then
         echo -e "Unauthorized ADB is enabled. Setting up debug module...\n"
-        setup_debug_module
+        setup_debug_module || return 1
         args+=("--module-debug" "${WORKDIR}/modules/dummy.zip")
         args+=("--module-debug-sig" "${WORKDIR}/modules/dummy.zip.sig")
     else
@@ -1152,6 +1054,8 @@ function patch_ota() {
 
     # Keep large helper images on the build filesystem rather than a small
     # host /tmp tmpfs. Only the child inherits this private scratch location.
+    local release_url
+    release_url="$(release_location_for_output "${OUTPUTS[PATCHED_OTA]}")" || return 1
     local -a helper_command=(python "${my_avbroot_setup}/patch.py")
     if [[ "${runtime_care_map_active}" == true ]]; then
       local repository_root build_parent
@@ -1164,9 +1068,13 @@ function patch_ota() {
         --)
     fi
     local helper_scratch helper_status=0
+    if [[ -n "${source_digest}" ]]; then
+      require_source_ota_digest "${source_ota}" "${source_digest}" || return 1
+    fi
     helper_scratch="$(mktemp -d "$(realpath -- "${WORKDIR}")/helper-scratch.XXXXXX")" || return 1
-    TMPDIR="${helper_scratch}" run_patch_helper_with_diagnostics \
-      "${ota_zip}.zip" "${helper_command[@]}" "${args[@]}" || helper_status=$?
+    TMPDIR="${helper_scratch}" PYTHONDONTWRITEBYTECODE=1 run_patch_helper_with_diagnostics \
+      "${source_ota}" "${helper_command[@]}" --release-url "${release_url}" \
+      "${args[@]}" || helper_status=$?
     # Python owns cleanup of its nested temporary directories. Remove only an
     # empty parent; preserve debugging contents for the normal WORKDIR lifecycle.
     rmdir -- "${helper_scratch}" 2>/dev/null || :
@@ -1207,10 +1115,14 @@ function run_patch_helper_with_diagnostics() {
   if [[ "${ADDITIONALS[MSD]}" == true ]]; then
     diagnostic_args+=(--msd-selected)
   fi
+  if [[ "${ROM_FAMILY}" == lineageos && "${DEVICE_NAME:-}" == pdx235 && "${ADDITIONALS[MICROG]}" == true ]]; then
+    diagnostic_args+=(--bind-microg-report "${OUTPUTS[PATCHED_OTA]}.microg-patch-report.json")
+  fi
   mkdir -p -- "${report_dir}" || return 1
   # Keep the pinned helper and signed MSD archive intact. This consumer guard
   # reports source warnings separately and rejects the emulator fallback before
-  # postprocessing or publication; helper verification remains authoritative.
+  # postprocessing or publication. The pinned helper's successful verification
+  # and fresh patch report are required before binding the pdx235 output hashes.
   python src/build_diagnostics.py "${diagnostic_args[@]}" -- "$@"
 }
 
@@ -1556,7 +1468,7 @@ function my_avbroot_setup() {
 }
 
 # Fail early when the helper checkout is not the exact revision PixeneOS pins.
-# The compatibility transformer performs the stronger origin/status/source-shape
+# The native compatibility validator performs the stronger origin/status/source
 # validation later; this cheap check intentionally runs before OTA acquisition.
 function helper_repository_preflight() {
   local helper_root="${WORKDIR}/tools/my-avbroot-setup"
@@ -1573,15 +1485,22 @@ function helper_repository_preflight() {
   fi
 }
 
-# Run after env_setup: by this point the fail-closed compatibility transform and
-# pyproject dependencies are in place, so --help exercises the effective helper.
+# Run after env_setup: by this point the fail-closed native source check and
+# pyproject dependencies are in place, so --help exercises the pinned helper.
 function helper_contract_preflight() {
   local helper_root="${WORKDIR}/tools/my-avbroot-setup"
+  local help_output option
 
-  if ! python "${helper_root}/patch.py" --help >/dev/null 2>&1; then
+  if ! help_output="$(PYTHONDONTWRITEBYTECODE=1 python "${helper_root}/patch.py" --help)"; then
     echo "Error: helper patch.py contract smoke check failed" >&2
     return 1
   fi
+  for option in --release-url --adapter-extension; do
+    if [[ "${help_output}" != *"${option}"* ]]; then
+      echo "Error: pinned helper patch.py lacks native option ${option}." >&2
+      return 1
+    fi
+  done
 }
 
 # Function to setup the environment variables and paths for patching the OTA
@@ -1632,7 +1551,7 @@ function env_setup() {
   my_avbroot_setup || return 1
 
   # Enabled python virtual environment
-  enable_venv || return 1
+  enable_venv "${my_avbroot_setup}" || return 1
 
   # Install required Python packages from the maintained helper's pyproject.
   if [[ -f "${pyproject_file}" ]]; then
@@ -1673,39 +1592,41 @@ function env_setup() {
 
 # Function to enable the python virtual environment
 function enable_venv() {
-  local dir_path='' # Default value is empty string
-  local base_path=$(basename "$(pwd)")
-  local venv_path=''
-
-  # Check presence of venv
-  # Create a virtual environment if not found
-  if [[ "${base_path}" == "my-avbroot-setup" ]]; then
-    if [ ! -d "venv" ]; then
-      echo -e "Virtual environment not found. Creating..."
-      python3 -m venv venv
-    fi
-  else
-    echo -e "The script is not run from the \`my-avbroot-setup\` directory.\nSearching for the directory..."
-    dir_path=$(find . -type d -name "my-avbroot-setup" -print -quit)
-    if [ ! -d "${dir_path}/venv" ]; then
-      echo -e "Virtual environment not found in path \`${dir_path}\`. Creating..."
-      python3 -m venv "${dir_path}/venv"
+  local helper_root="${1:-}"
+  local venv_parent venv_root activate_script
+  if [[ -z "${helper_root}" ]]; then
+    if [[ "$(basename -- "$(pwd)")" == my-avbroot-setup ]]; then
+      helper_root="$(pwd -P)"
+    else
+      helper_root="$(find . -type d -name my-avbroot-setup -print -quit)"
     fi
   fi
-
-  # Set the virtual environment path
-  if [ -n "${dir_path}" ]; then
-    venv_path="${dir_path}/venv/bin/activate"
-  else
-    venv_path="venv/bin/activate"
-  fi
-
-  # Ensure venv_path is set correctly and activate the virtual environment
-  if [[ ! -f "${venv_path}" ]]; then
-    echo -e "Virtual environment activation script not found at \`${venv_path}\`."
+  if [[ -z "${helper_root}" || ! -d "${helper_root}" || -L "${helper_root}" ]]; then
+    echo "Error: pinned helper source directory is unavailable for Python setup." >&2
     return 1
   fi
-  source "${venv_path}" || return 1
+
+  venv_parent="${WORKDIR:-$(dirname -- "${helper_root}")}/venvs"
+  venv_root="${venv_parent}/my-avbroot-setup"
+  case "$(realpath -m -- "${venv_root}")/" in
+    "$(realpath -m -- "${helper_root}")/"*)
+      echo "Error: helper virtual environment must be outside its source checkout." >&2
+      return 1
+      ;;
+  esac
+  activate_script="${venv_root}/bin/activate"
+  if [[ ! -f "${activate_script}" ]]; then
+    if [[ -e "${venv_root}" || -L "${venv_root}" ]]; then
+      echo "Error: helper virtual environment path exists but is not usable: ${venv_root}" >&2
+      return 1
+    fi
+    mkdir -p -- "${venv_parent}" || return 1
+    python3 -m venv "${venv_root}" || return 1
+  fi
+  if [[ -n "${VIRTUAL_ENV:-}" && "$(realpath -m -- "${VIRTUAL_ENV}")" != "$(realpath -m -- "${venv_root}")" ]]; then
+    if declare -F deactivate >/dev/null; then deactivate; fi
+  fi
+  source "${activate_script}" || return 1
   [[ -n "${VIRTUAL_ENV:-}" ]]
 }
 

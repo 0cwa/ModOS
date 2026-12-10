@@ -152,13 +152,17 @@ test_reusable_workflow() {
     'msd:boolean:true' \
     'oemunlockonboot:boolean:true' \
     'microg:boolean:false' \
-    'shizuku:boolean:false' \
-    'disable-system-updater:boolean:false' \
-    'fdroid-privileged-extension:boolean:false'; do
+    'microg-spoof-patch:boolean:false' \
+    'shizuku:boolean:true' \
+    'disable-system-updater:boolean:false'; do
     IFS=: read -r input expected_type expected_default <<<"${contract}"
     assert_workflow_input_contract \
       "${REUSABLE}" "${input}" "${expected_type}" "${expected_default}"
   done
+  assert_contains \
+    "${REUSABLE}" \
+    'if: inputs\.microg \|\| inputs\.shizuku' \
+    "Shizuku-only builds must configure Android APK verification tools"
   assert_contains \
     "${REUSABLE}" \
     'uses:[[:space:]]*actions/checkout@' \
@@ -537,9 +541,9 @@ test_release_triggers() {
   assert_dispatch_default "${RELEASE}" msd true
   assert_dispatch_default "${RELEASE}" oemunlockonboot true
   assert_dispatch_default "${RELEASE}" disable-system-updater false
-  assert_dispatch_default "${RELEASE}" fdroid-privileged-extension false
-  assert_dispatch_default "${RELEASE}" shizuku false
+  assert_dispatch_default "${RELEASE}" shizuku true
   assert_dispatch_default "${RELEASE}" shizuku false workflow_call
+  assert_dispatch_default "${RELEASE}" device-id shiba
   assert_dispatch_default "${RELEASE}" boot-animation true
   assert_dispatch_default "${RELEASE}" boot-animation true workflow_call
   assert_dispatch_default "${RELEASE}" compatible-sepolicy-patching false
@@ -547,13 +551,14 @@ test_release_triggers() {
   assert_dispatch_default "${lineage}" root true
   assert_dispatch_default "${lineage}" compatible-sepolicy-patching true
   assert_dispatch_default "${lineage}" microg false
+  assert_dispatch_default "${lineage}" microg-spoof-patch false
   assert_dispatch_default "${lineage}" bcr true
-  assert_dispatch_default "${lineage}" shizuku false
+  assert_dispatch_default "${lineage}" shizuku true
   assert_dispatch_default "${lineage}" disable-system-updater false
   assert_dispatch_default "${lineage}" boot-animation true
   assert_contains "${lineage}" 'boot-animation:[[:space:]]*\$\{\{ inputs\.boot-animation \}\}' "LineageOS manual boot animation input must be forwarded"
   assert_contains "${lineage}" 'shizuku:[[:space:]]*\$\{\{ inputs\.shizuku \}\}' "LineageOS manual Shizuku selection must be forwarded"
-  assert_contains "${lineage}" 'shizuku:[[:space:]]*false' "LineageOS scheduled Shizuku selection must remain disabled"
+  assert_contains "${lineage}" 'shizuku:[[:space:]]*\$\{\{ needs\.schedule_config\.outputs\.shizuku == .true. \}\}' "LineageOS must forward scheduled Shizuku"
 }
 
 test_bcr_reusable_workflow_family_policy() {
@@ -628,6 +633,10 @@ test_microg_lineage_forwarding() {
   assert_contains "${REUSABLE}"     'ADDITIONALS_MICROG:[[:space:]].*inputs\.microg'     "reusable workflow must map MICROG from its input"
   assert_contains "${lineage}"     'microg:[[:space:]]*\$\{\{ inputs\.microg \}\}'     "LineageOS manual build must forward microG"
   assert_not_contains "${RELEASE}"     'inputs\.microg'     "GrapheneOS workflow must not expose a microG switch"
+  assert_contains "${REUSABLE}"     'ADDITIONALS_MICROG_SPOOF_PATCH:[[:space:]].*inputs\.microg-spoof-patch'     "reusable workflow must map MICROG_SPOOF_PATCH from its input"
+  assert_contains "${lineage}"     'microg-spoof-patch:[[:space:]]*\$\{\{ inputs\.microg-spoof-patch \}\}'     "LineageOS manual build must forward the microG signer patch"
+  assert_contains "${lineage}"     'microg-spoof-patch:[[:space:]]*\$\{\{ needs\.schedule_config\.outputs\.microg_spoof_patch'     "LineageOS schedule must forward the microG signer patch"
+  assert_not_contains "${RELEASE}"     'microg-spoof-patch'     "GrapheneOS workflow must not expose the microG signer patch"
 }
 
 test_shizuku_manual_selection_and_ci() {
@@ -641,8 +650,11 @@ test_shizuku_manual_selection_and_ci() {
     'ADDITIONALS_SHIZUKU:[[:space:]]*\$\{\{ inputs\.shizuku \}\}' \
     "shared builder must map the Shizuku input to typed configuration"
   assert_contains "${RELEASE}" \
-    'shizuku:[[:space:]]*\$\{\{ github\.event_name != .schedule. && inputs\.shizuku \|\| false \}\}' \
-    "GrapheneOS must forward manual Shizuku selection and keep schedules disabled"
+    'shizuku:[[:space:]]*\$\{\{ github\.event_name == .schedule. && needs\.preflight\.outputs\.shizuku == .true. \|\| \(github\.event_name != .schedule. && inputs\.shizuku\) \}\}' \
+    "GrapheneOS must forward both scheduled and manual Shizuku selections"
+  assert_contains "${RELEASE}" \
+    'ADDITIONALS_SHIZUKU:[[:space:]]*\$\{\{ github\.event_name == .schedule. && steps\.scheduled_config\.outputs\.shizuku == .true. \|\| \(github\.event_name != .schedule. && inputs\.shizuku\) \}\}' \
+    "GrapheneOS preflight must fingerprint the Shizuku selection passed to the builder"
   assert_contains "${WORKFLOW_DIR}/ci.yml" \
     'python3 tests/shizuku_adapter_test\.py' \
     "CI must run the Shizuku adapter regression tests"
@@ -662,8 +674,7 @@ test_module_forwarding_contract() {
     'custota:CUSTOTA:custota' \
     'msd:MSD:msd' \
     'oemunlockonboot:OEMUNLOCKONBOOT:oemunlockonboot' \
-    'disable-system-updater:DISABLE_SYSTEM_UPDATER:disable_system_updater' \
-    'fdroid-privileged-extension:FDROID_PRIVILEGED_EXTENSION:fdroid_privileged_extension'; do
+    'disable-system-updater:DISABLE_SYSTEM_UPDATER:disable_system_updater'; do
     IFS=: read -r input config output <<<"${contract}"
 
     assert_contains \

@@ -25,9 +25,12 @@ physical-device boot, billing or source-build reproducibility.
 
 ## Publication check
 
-The existing pinned helper compatibility transform binds its locked module
-report to the exact primary and secondary OTA filenames and SHA-256 values
-only after every output has passed verification. New LineageOS pdx235 selection
+The pinned native helper writes its locked module report only after every
+output has passed verification. For LineageOS pdx235, the ModOS patch runner
+records each output's file identity when the helper starts verification.
+After successful helper exit and complete verification log coverage, it checks
+that each file is unchanged and binds the fresh report to the exact primary
+and secondary filenames and SHA-256 values. New LineageOS pdx235 selection
 metadata takes the Companion identity from that report and requires its output
 binding. The guard reopens the report and recomputes these fields, so a stale
 report cannot relabel a different OTA. An absent module is recorded as `null`.

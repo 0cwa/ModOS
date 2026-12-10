@@ -45,13 +45,15 @@ check_definition() {
       fail "${file}: wrong exfatprogs fsck selection"
     [[ "$(toml_resolve_value force_update '')" == false ]] ||
       fail "${file}: scheduled force update must default to false"
-    [[ "$(toml_resolve_value shizuku false)" == false ]] ||
-      fail "${file}: scheduled Shizuku selection must remain default-off"
+    [[ "$(toml_resolve_value shizuku '')" == true ]] ||
+      fail "${file}: scheduled Shizuku selection must be enabled"
 
     local expected_microg=false
     [[ "${expected_family}" != lineageos ]] || expected_microg=true
     [[ "$(toml_resolve_value microg false)" == "${expected_microg}" ]] ||
       fail "${file}: wrong scheduled microG selection"
+    [[ "$(toml_resolve_value microg_spoof_patch false)" == "${expected_microg}" ]] ||
+      fail "${file}: wrong scheduled microG signer patch selection"
 
     local expected_msd=true
     [[ "${expected_family}" != lineageos ]] || expected_msd=false
@@ -65,8 +67,6 @@ check_definition() {
       [[ "$(toml_resolve_value "${key}" '')" == true ]] ||
         fail "${file}: ${key} must be enabled"
     done
-    [[ "$(toml_resolve_value fdroid_privileged_extension '')" == false ]] ||
-      fail "${file}: F-Droid privileged extension must remain default-off"
   )
 }
 
@@ -104,6 +104,10 @@ check_loader() {
     fail "${file}: loader did not export paired root mode"
   grep -Fxq 'boot_animation=true' "${output_file}" ||
     fail "${file}: loader did not enable scheduled boot animation"
+  grep -Fxq 'shizuku=true' "${output_file}" ||
+    fail "${file}: loader did not enable scheduled Shizuku"
+  grep -Fxq 'ADDITIONALS_SHIZUKU=true' "${env_file}" ||
+    fail "${file}: loader did not export Shizuku for preflight"
   local expected_exfat=false
   [[ "${expected_family}" != lineageos ]] || expected_exfat=true
   grep -Fxq "exfatprogs_fsck=${expected_exfat}" "${output_file}" ||
@@ -127,6 +131,10 @@ check_loader() {
     fail "${file}: loader emitted wrong microG selection"
   grep -Fxq "ADDITIONALS_MICROG=${expected_microg}" "${env_file}" ||
     fail "${file}: loader exported wrong microG selection"
+  grep -Fxq "microg_spoof_patch=${expected_microg}" "${output_file}" ||
+    fail "${file}: loader emitted wrong microG signer patch selection"
+  grep -Fxq "ADDITIONALS_MICROG_SPOOF_PATCH=${expected_microg}" "${env_file}" ||
+    fail "${file}: loader exported wrong microG signer patch selection"
   local expected_msd=true
   [[ "${expected_family}" != lineageos ]] || expected_msd=false
   grep -Fxq "msd=${expected_msd}" "${output_file}" ||
@@ -244,6 +252,8 @@ echo "scheduled build definition tests passed"
 
 grep -Fq "needs.schedule_config.outputs.microg == 'true'" .github/workflows/release-lineage.yml ||
   fail 'LineageOS schedule does not forward microG'
+grep -Fq "needs.schedule_config.outputs.microg_spoof_patch == 'true'" .github/workflows/release-lineage.yml ||
+  fail 'LineageOS schedule does not forward the microG signer patch'
 
 # Cron events have no workflow_dispatch inputs. When a scheduled boolean is
 # false, its reusable-workflow binding must not fall through to the missing
@@ -266,7 +276,7 @@ scheduled_boolean_outputs = {
     "msd": "msd",
     "oemunlockonboot": "oemunlockonboot",
     "disable-system-updater": "disable_system_updater",
-    "fdroid-privileged-extension": "fdroid_privileged_extension",
+    "shizuku": "shizuku",
 }
 for name, output in scheduled_boolean_outputs.items():
     expected = (

@@ -8,11 +8,14 @@
 # build and release preflight paths.
 
 BOOT_ANIMATION_SELECTION_CONTRACT="product-image-root-theme-context-deterministic-stored-v7"
+SELECTION_MSD_PDX235_POLICY_ENABLED="${SELECTION_MSD_PDX235_POLICY_ENABLED:-false}"
 _selection_variant_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${_selection_variant_source_dir}/libclang_identity.sh"
 unset _selection_variant_source_dir
 
 function selection_variant_manifest() {
+  # Keep the retired F-Droid fields at their former disabled values.
+  # Their placement is part of existing OTA selection fingerprints.
   local field value
   local -a required_fields=(
     SELECTION_ROM_FAMILY
@@ -29,8 +32,6 @@ function selection_variant_manifest() {
     SELECTION_HELPER_COMMIT
     SELECTION_EXECUTABLE_TOOLS_LOCK_SHA256
     SELECTION_BUILD_DIAGNOSTICS_SHA256
-    SELECTION_LOCK_SHA256
-    SELECTION_PROFILE_SHA256
     SELECTION_MODULE_AFSR
     SELECTION_MODULE_ALTERINSTALLER
     SELECTION_MODULE_ALTERINSTALLER_VERSION
@@ -38,10 +39,10 @@ function selection_variant_manifest() {
     SELECTION_MODULE_BCR_VERSION
     SELECTION_MODULE_CUSTOTA
     SELECTION_MODULE_CUSTOTA_VERSION
-    SELECTION_MODULE_FDROID_PRIVILEGED_EXTENSION
     SELECTION_MODULE_MICROG
     SELECTION_MODULE_MSD
     SELECTION_MODULE_MSD_VERSION
+    SELECTION_MSD_PDX235_POLICY_ENABLED
     SELECTION_MODULE_OEMUNLOCKONBOOT
     SELECTION_MODULE_OEMUNLOCKONBOOT_VERSION
     SELECTION_DISABLE_SYSTEM_UPDATER
@@ -56,6 +57,7 @@ function selection_variant_manifest() {
     SELECTION_MODULE_FSCK_SYSFS_SEPOLICY
     SELECTION_FSCK_SYSFS_SEPOLICY_ADAPTER_SHA256
     SELECTION_BOOT_ANIMATION
+    SELECTION_ADAPTER_EXTENSION_SHA256
   )
 
   for field in "${required_fields[@]}"; do
@@ -75,9 +77,9 @@ function selection_variant_manifest() {
     SELECTION_MODULE_ALTERINSTALLER \
     SELECTION_MODULE_BCR \
     SELECTION_MODULE_CUSTOTA \
-    SELECTION_MODULE_FDROID_PRIVILEGED_EXTENSION \
     SELECTION_MODULE_MICROG \
     SELECTION_MODULE_MSD \
+    SELECTION_MSD_PDX235_POLICY_ENABLED \
     SELECTION_MODULE_OEMUNLOCKONBOOT \
     SELECTION_DISABLE_SYSTEM_UPDATER \
     SELECTION_MODULE_SHIZUKU \
@@ -115,8 +117,7 @@ function selection_variant_manifest() {
     fi
   done
 
-  for field in SELECTION_LOCK_SHA256 SELECTION_PROFILE_SHA256 \
-    SELECTION_SHIZUKU_LOCK_SHA256 SELECTION_EXFATPROGS_FSCK_LOCK_SHA256 \
+  for field in SELECTION_SHIZUKU_LOCK_SHA256 SELECTION_EXFATPROGS_FSCK_LOCK_SHA256 \
     SELECTION_EXFATPROGS_FSCK_ADAPTER_SHA256 \
     SELECTION_EXFATPROGS_FSCK_PAYLOAD_SHA256 \
     SELECTION_EXFATPROGS_FSCK_PROVENANCE_SHA256 \
@@ -127,6 +128,12 @@ function selection_variant_manifest() {
       return 1
     fi
   done
+
+  if [[ "${SELECTION_ADAPTER_EXTENSION_SHA256}" != disabled &&
+    ! "${SELECTION_ADAPTER_EXTENSION_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Error: selection identity field SELECTION_ADAPTER_EXTENSION_SHA256 is not a SHA-256 digest." >&2
+    return 1
+  fi
 
   if [[ "${SELECTION_SHIZUKU_ROOT_MODE}" != disabled &&
     "${SELECTION_SHIZUKU_ROOT_MODE}" != rootless &&
@@ -194,8 +201,9 @@ function selection_variant_manifest() {
     "helper_commit=${SELECTION_HELPER_COMMIT}" \
     "executable_tools_lock_sha256=${SELECTION_EXECUTABLE_TOOLS_LOCK_SHA256}" \
     "build_diagnostics_sha256=${SELECTION_BUILD_DIAGNOSTICS_SHA256}" \
-    "lock_sha256=${SELECTION_LOCK_SHA256}" \
-    "profile_sha256=${SELECTION_PROFILE_SHA256}" \
+    "adapter_extension_sha256=${SELECTION_ADAPTER_EXTENSION_SHA256}" \
+    "lock_sha256=disabled" \
+    "profile_sha256=disabled" \
     "module.afsr=${SELECTION_MODULE_AFSR}" \
     "module.alterinstaller=${SELECTION_MODULE_ALTERINSTALLER}" \
     "module.alterinstaller.version=${SELECTION_MODULE_ALTERINSTALLER_VERSION}" \
@@ -203,7 +211,7 @@ function selection_variant_manifest() {
     "module.bcr.version=${SELECTION_MODULE_BCR_VERSION}" \
     "module.custota=${SELECTION_MODULE_CUSTOTA}" \
     "module.custota.version=${SELECTION_MODULE_CUSTOTA_VERSION}" \
-    "module.fdroid-privileged-extension=${SELECTION_MODULE_FDROID_PRIVILEGED_EXTENSION}" \
+    "module.fdroid-privileged-extension=false" \
     "module.microg=${SELECTION_MODULE_MICROG}" \
     "module.msd=${SELECTION_MODULE_MSD}" \
     "module.msd.version=${SELECTION_MODULE_MSD_VERSION}" \
@@ -223,6 +231,61 @@ function selection_variant_manifest() {
   # Omit this field when disabled to preserve existing unrelated selections.
   if [[ "${SELECTION_MODULE_SHIZUKU}" == 'true' ]]; then
     printf '%s\n' "shizuku_adapter_sha256=${SELECTION_SHIZUKU_ADAPTER_SHA256}"
+  fi
+
+  # Keep the pilot out of the manifest for builds that do not select it.
+  if [[ "${SELECTION_MODULE_SNATCHLOCK:-false}" == 'true' ]]; then
+    for field in SELECTION_SNATCHLOCK_LOCK_SHA256 SELECTION_SNATCHLOCK_ADAPTER_SHA256; do
+      value="${!field-}"
+      if [[ ! "${value}" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "Error: ${field} must be a SHA-256 digest." >&2
+        return 1
+      fi
+    done
+    printf '%s\n' \
+      "module.snatchlock=true" \
+      "snatchlock_lock_sha256=${SELECTION_SNATCHLOCK_LOCK_SHA256}" \
+      "snatchlock_adapter_sha256=${SELECTION_SNATCHLOCK_ADAPTER_SHA256}"
+  elif [[ "${SELECTION_MODULE_SNATCHLOCK:-false}" != 'false' ]]; then
+    echo "Error: SELECTION_MODULE_SNATCHLOCK must be true or false." >&2
+    return 1
+  fi
+
+  if [[ "${SELECTION_MSD_PDX235_POLICY_ENABLED}" == true ]]; then
+    if [[ "${SELECTION_MODULE_MSD}" != true ||
+      ! "${SELECTION_MSD_PDX235_POLICY_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]; then
+      echo "Error: selected pdx235 MSD policy identity is invalid." >&2
+      return 1
+    fi
+    printf '%s\n' \
+      'module.msd.pdx235-policy=true' \
+      "msd_pdx235_policy_sha256=${SELECTION_MSD_PDX235_POLICY_SHA256}"
+  elif [[ "${SELECTION_MSD_PDX235_POLICY_ENABLED}" != false ||
+    "${SELECTION_MSD_PDX235_POLICY_SHA256:-disabled}" != disabled ]]; then
+    echo "Error: disabled pdx235 MSD policy identity is malformed." >&2
+    return 1
+  fi
+
+  # The Companion signer patch changes the system image only when enabled.
+  # Omit these fields when disabled to preserve existing unrelated selections.
+  # Unset is treated as disabled so older callers keep their fingerprints.
+  if [[ "${SELECTION_MODULE_MICROG_SPOOF_PATCH:-false}" == 'true' ]]; then
+    for field in \
+      SELECTION_MICROG_SPOOF_PATCH_ADAPTER_SHA256 \
+      SELECTION_MICROG_SPOOF_PATCH_CERT_SHA256; do
+      value="${!field-}"
+      if [[ ! "${value}" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "Error: ${field} must be a SHA-256 digest." >&2
+        return 1
+      fi
+    done
+    printf '%s\n' \
+      "module.microg-spoof-patch=true" \
+      "microg_spoof_patch_adapter_sha256=${SELECTION_MICROG_SPOOF_PATCH_ADAPTER_SHA256}" \
+      "microg_spoof_patch_cert_sha256=${SELECTION_MICROG_SPOOF_PATCH_CERT_SHA256}"
+  elif [[ "${SELECTION_MODULE_MICROG_SPOOF_PATCH:-false}" != 'false' ]]; then
+    echo "Error: SELECTION_MODULE_MICROG_SPOOF_PATCH must be true or false." >&2
+    return 1
   fi
 
   printf '%s\n' \

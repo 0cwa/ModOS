@@ -17,9 +17,10 @@ import tomllib
 
 from modos_health.common import Context, item
 from modos_health.checks import (afsr, alterinstaller, android, bcr,
-                                 boot_animation, custota, fdroid_privileged_extension,
+                                 boot_animation, custota,
                                  exfatprogs_fsck, fsck_sysfs_sepolicy, magisk, microg,
-                                 msd, oemunlockonboot, stock_updater)
+                                 microg_spoof_patch, msd, oemunlockonboot, shizuku, snatchlock,
+                                 stock_updater)
 
 # Static registry: every enabled module has exactly one owning check file.
 # Keys refer to the checked-in scheduled TOML settings, not arbitrary caller
@@ -32,12 +33,13 @@ MODULES = (
     ("msd", "ADDITIONALS[MSD]", msd),
     ("oemunlockonboot", "ADDITIONALS[OEMUNLOCKONBOOT]", oemunlockonboot),
     ("microg", "ADDITIONALS[MICROG]", microg),
+    ("microg_spoof_patch", "ADDITIONALS[MICROG_SPOOF_PATCH]", microg_spoof_patch),
+    ("shizuku", "ADDITIONALS[SHIZUKU]", shizuku),
+    ("snatchlock", "ADDITIONALS[SNATCHLOCK]", snatchlock),
     ("boot_animation", "ADDITIONALS[BOOT_ANIMATION]", boot_animation),
     ("stock_updater", "ADDITIONALS[DISABLE_SYSTEM_UPDATER]", stock_updater),
     ("exfatprogs_fsck", "ADDITIONALS[EXFATPROGS_FSCK]", exfatprogs_fsck),
     ("fsck_sysfs_sepolicy", "ADDITIONALS[FSCK_SYSFS_SEPOLICY]", fsck_sysfs_sepolicy),
-    ("fdroid_privileged_extension", "ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]",
-     fdroid_privileged_extension),
 )
 
 def load_config(path):
@@ -53,6 +55,10 @@ def load_config(path):
     # schedule without adding its own check file to the registry.
     known = {key for _, key, _ in MODULES}
     ignored = {"ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]"}
+    retired_key = "ADDITIONALS[FDROID_PRIVILEGED_EXTENSION]"
+    if retired_key in build and build[retired_key] is not False:
+        raise ValueError("F-Droid Privileged Extension support has been removed")
+    ignored.add(retired_key)
     unknown = sorted(k for k in build if
                      k.startswith("ADDITIONALS[") and k.endswith("]") and
                      k not in known and k not in ignored)
@@ -60,7 +66,8 @@ def load_config(path):
         raise ValueError("unregistered build module(s): " + ", ".join(unknown))
     selections = {}
     for name, key, _ in MODULES:
-        value = build.get(key)
+        # Older schedule snapshots built without these optional app entries.
+        value = build.get(key, False if name in {"shizuku", "snatchlock"} else None)
         if type(value) is not bool:
             raise ValueError("required module selection must be a TOML boolean: " + key)
         selections[name] = value
