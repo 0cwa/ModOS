@@ -280,6 +280,7 @@ jobs:
       compatible-sepolicy-patching: true
       allow-unauthorized-adb: false
       microg: true
+      microg-spoof-patch: true
       bcr: true
       # MSD qualification branches exercise the QTI and exFAT policy paths together.
       msd: ${{ startsWith(github.head_ref, 'integration/pdx235-msd') }}
