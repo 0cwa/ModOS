@@ -20,13 +20,17 @@ def job(name):
 
 
 def selected(name, event="schedule", message="", should_build="", artifact="",
-             release_type="default", signing_mode="disposable"):
+             release_type="default", signing_mode="disposable", profile="none",
+             ref="refs/heads/main", device="pdx235"):
     expression = re.search(r"^    if: (.+)$", job(name), re.M)[1]
     if expression.startswith('"'):
         expression = json.loads(expression)
     expression = expression.removeprefix("${{ ").removesuffix(" }}")
     context = {
         "github.event_name": event,
+        "github.ref": ref,
+        "inputs.development-profile": profile,
+        "inputs.device-id": device,
         "github.event.head_commit.message": message,
         "needs.schedule_config.outputs.should_build": should_build,
         "inputs.source-artifact-id": artifact,
@@ -114,6 +118,24 @@ def main():
                     if signing_mode == "repository" else "manual_build_only")
         assert [route for route in routes if selected(route, **args)] == [expected], args
         assert not selected("scheduled_build", **args), args
+    for event, ref, profile, release_type, signing_mode, device, artifact in itertools.product(
+            ("schedule", "pull_request", "workflow_dispatch"),
+            ("refs/heads/main", "refs/heads/qualify/dc54-eu-modem-ota"),
+            ("none", "dc54-private-modem"), ("default", "build-only"),
+            ("disposable", "repository"), ("pdx235", "shiba"), ("", "123")):
+        args = dict(event=event, ref=ref, profile=profile, release_type=release_type,
+                    signing_mode=signing_mode, device=device, artifact=artifact)
+        expected = (event == "workflow_dispatch" and ref.endswith("/dc54-eu-modem-ota")
+                    and profile == "dc54-private-modem" and release_type == "build-only"
+                    and signing_mode == "repository" and device == "pdx235" and not artifact)
+        assert selected("private_dc54_modem", **args) == expected, args
+        if profile == "dc54-private-modem" or ref.endswith("/dc54-eu-modem-ota"):
+            assert not any(selected(route, **args) for route in routes), args
+    private = job("private_dc54_modem")
+    assert "contents: read" in private and "contents: write" not in private
+    assert "upload-artifact" in private and "publish:" not in private
+    assert "dc54/encrypted/candidate-1.cms.der" in private
+    assert "dc54/encrypted/manifest.json" in private
     for route in routes:
         for event in ("schedule", "push", "pull_request"):
             assert not selected(route, event=event, message=SCHEDULED_RELEASE, should_build="true")

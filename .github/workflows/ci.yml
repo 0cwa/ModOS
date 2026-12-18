@@ -228,6 +228,7 @@ jobs:
           bash tests/release_existing_pair_test.sh
           bash tests/pdx235_existing_build_preflight_test.sh
           python3 tests/lineage_workflow_routing_test.py
+          python3 tests/dc54_private_candidate_test.py
           bash tests/provider_acquisition_test.sh
           bash tests/grapheneos_source_ota_test.sh
           bash tests/executable_tool_lock_test.sh
