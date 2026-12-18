@@ -1090,6 +1090,7 @@ function patch_ota_with_source() {
     # Magisk's additional-setup/environment-fix flow.
     verify_requested_root_outputs || return 1
     verify_requested_boot_animation_outputs || return 1
+    verify_requested_nightzuku_outputs || return 1
 
     if [[ "${RESOLVED_ROOT_MODE}" == 'both' ]]; then
       generate_custota_variant_sidecars \
@@ -1167,6 +1168,49 @@ function extract_ota_boot_target() {
 
   printf '%s\n' "${target}"
 }
+
+# The configured provider and APK on disk must agree. Check the finished
+# product image, not just the input lock or the module-selection fingerprint.
+function verify_requested_nightzuku_outputs() (
+  [[ "${ADDITIONALS[SHIZUKU]}" == true && "${SHIZUKU_PROVIDER}" == nightzuku ]] || return 0
+  local lock expected temp_dir ota_path apk actual
+  local -a ota_paths=()
+  lock="$(shizuku_provider_lock)" || return 1
+  expected="$(python3 - "$lock" <<'PYLOCK'
+import json
+import re
+import sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    lock = json.load(stream)
+(apk,) = (a for module in lock["modules"] for a in module["artifacts"] if a["id"] == "manager-apk")
+assert re.fullmatch(r"[a-f0-9]{64}", apk["sha256"])
+print(apk["sha256"])
+PYLOCK
+  )" || return 1
+  case "${RESOLVED_ROOT_MODE}" in
+    rootless|magisk) ota_paths=("${OUTPUTS[PATCHED_OTA]}") ;;
+    both) ota_paths=("${OUTPUTS[PATCHED_OTA_ROOTLESS]}" "${OUTPUTS[PATCHED_OTA_MAGISK]}") ;;
+    *) echo "Error: cannot verify Nightzuku for an unknown root mode." >&2; return 1 ;;
+  esac
+
+  for ota_path in "${ota_paths[@]}"; do
+    temp_dir="$(mktemp -d "${WORKDIR}/nightzuku-verify.XXXXXX")" || return 1
+    trap 'rm -rf -- "${temp_dir}"' EXIT
+    apk="${temp_dir}/fs_tree/app/Shizuku/Shizuku.apk"
+    if ! run_executable_tool avbroot ota extract --input "${ota_path}" \
+      --directory "${temp_dir}" --partition product >/dev/null ||
+      ! run_executable_tool afsr unpack --input "${temp_dir}/product.img" \
+        --output-metadata "${temp_dir}/fs_metadata.toml" --output-tree "${temp_dir}/fs_tree" ||
+      [[ ! -f "${apk}" || -L "${apk}" ]] ||
+      ! actual="$(sha256sum -- "${apk}")" || [[ "${actual%% *}" != "${expected}" ]]; then
+      echo "Error: refusing to publish an OTA without the selected Nightzuku APK: ${ota_path}" >&2
+      return 1
+    fi
+    echo "Verified locked Nightzuku APK in finished OTA: ${ota_path}"
+    rm -rf -- "${temp_dir}"
+    trap - EXIT
+  done
+)
 
 function verify_boot_animation_ota() {
   local ota_path="${1}"
