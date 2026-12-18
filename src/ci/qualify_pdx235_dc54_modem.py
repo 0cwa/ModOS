@@ -4,6 +4,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -54,7 +55,7 @@ def add_modem(header_text, expected=PARTITIONS):
 
 
 def avb(avbroot, *args, cwd):
-    subprocess.run([avbroot, *args], cwd=cwd, check=True)
+    subprocess.run([avbroot, *args], cwd=cwd, check=True, env={**os.environ, "TMPDIR": str(cwd)})
 
 
 def check_partition_delta(before, after):
@@ -132,6 +133,7 @@ def main():
     parser.add_argument("--source-ota", required=True, type=Path)
     parser.add_argument("--modem", required=True, type=Path)
     parser.add_argument("--scratch", required=True, type=Path, help="directory with space for unpacking the OTA")
+    parser.add_argument("--private-artifact", type=Path, help="retain the disposable ZIP for offline inspection only")
     args = parser.parse_args()
     args.avbroot = args.avbroot.resolve(strict=True)
     args.source_ota = args.source_ota.resolve(strict=True)
@@ -146,6 +148,14 @@ def main():
     check_input(args.modem, MODEM_SHA256, "Sony DC54 EU/UK modem", MODEM_SIZE)
     with tempfile.TemporaryDirectory(prefix="dc54-modem-", dir=args.scratch.resolve(strict=True)) as scratch:
         receipt = qualify(args.avbroot, args.source_ota, args.modem, Path(scratch))
+        if args.private_artifact:
+            # No overwrite or partial copy. Use the same private filesystem as scratch.
+            retained = args.private_artifact.absolute()
+            if retained.parent.stat().st_mode & 0o077:
+                raise ValueError("private artifact destination must be a private directory (mode 0700)")
+            disposable = Path(scratch) / "disposable.zip"
+            disposable.chmod(0o600)
+            retained.hardlink_to(disposable)
     print(json.dumps(receipt, indent=2, sort_keys=True))
 
 

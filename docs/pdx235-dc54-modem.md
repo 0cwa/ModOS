@@ -6,7 +6,8 @@ partition. The qualification tool uses the pinned avbroot payload commands to
 add a physical modem partition before the usual avbroot OTA signing stage.
 It accepts only the reviewed LineageOS OTA and exact Sony raw image, generates
 disposable keys, verifies signatures and the extracted modem, and returns a
-receipt. It does not leave an OTA or make changes to device feeds.
+receipt. It does not change device feeds. An explicit private artifact path retains
+a disposable OTA for offline inspection only.
 
 ## Source and partition evidence
 
