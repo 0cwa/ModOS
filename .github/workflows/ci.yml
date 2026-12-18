@@ -202,7 +202,7 @@ jobs:
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/dc54-modem-tools"
-          mkdir -p "$work"
+          mkdir -m 700 "$work"
           python3 src/bootstrap_executable_tools.py --workdir "$work" \
             install --report "$work/report.json" avbroot
           avbroot="$(python3 src/bootstrap_executable_tools.py --workdir "$work" resolve avbroot)"
