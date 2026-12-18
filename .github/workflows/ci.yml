@@ -279,6 +279,7 @@ jobs:
       update-channel: nightly
       compatible-sepolicy-patching: true
       allow-unauthorized-adb: false
+      shizuku: true
       microg: true
       microg-spoof-patch: true
       bcr: true
@@ -312,6 +313,7 @@ jobs:
       update-channel: stable
       compatible-sepolicy-patching: false
       allow-unauthorized-adb: false
+      shizuku: true
       microg: false
       bcr: false
       exfatprogs-fsck: false
