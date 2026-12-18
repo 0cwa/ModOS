@@ -502,9 +502,9 @@ is implied by the extracted-file test.
 
 ### Shizuku module
 
-The GrapheneOS release workflow's `shizuku-provider` choice selects one manager
+The GrapheneOS and LineageOS release workflows' `shizuku-provider` choice selects one manager
 when `shizuku` is enabled. `official` is unchanged. The `nightzuku` pilot uses the
-standard Nightzuku r67 APK on shiba only, never the stealth APK or the legacy
+standard Nightzuku r67 APK on shiba and pdx235, never the stealth APK or the legacy
 compatibility stub. `shizuku-plus` is reserved and rejected until a reviewed
 APK contains the upstream permission-scope fixes. No automatic fallback occurs.
 Set `SHIZUKU_PROVIDER = "nightzuku"` in the local build table to opt in locally.
@@ -517,11 +517,11 @@ A previously updated manager may need manual review: the boot service deliberate
 loads the pinned product APK, and Nightzuku requires that path to match the
 active manager APK. No install or upgrade script deletes other manager packages
 or transfers their approvals. Reapprove clients in Nightzuku. Some clients
-expect the legacy package; test the actual client before switching the schedule.
+expect the legacy package. Use the manual `official` choice if a client requires it.
 
-Shizuku is enabled by default for the scheduled GrapheneOS Pixel 8 (`shiba`)
-and LineageOS `pdx235` pairs, the local `shiba` configuration, and the
-single-device GrapheneOS `shiba` and LineageOS manual workflow defaults.
+Scheduled GrapheneOS `shiba` and LineageOS `pdx235` pairs select Nightzuku.
+The local `shiba` and single-device manual workflows keep official Shizuku
+as their default provider.
 GrapheneOS builds with Shizuku require [reviewed source OTA signing pins](docs/grapheneos-source-ota-trust.md),
 currently available for `shiba`. For another GrapheneOS device, turn off the
 `shizuku` workflow input or set `'ADDITIONALS[SHIZUKU]' = false` in `env.toml`.

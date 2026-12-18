@@ -19,8 +19,9 @@ function shizuku_provider_lock() {
   case "${SHIZUKU_PROVIDER:-${MODOS_SHIZUKU_PROVIDER:-official}}" in
     official) printf '%s\n' locks/shizuku-v13.6.0.json ;;
     nightzuku)
-      if [[ "${ROM_FAMILY:-}" != grapheneos || "${DEVICE_NAME:-}" != shiba ]]; then
-        echo 'Error: the Nightzuku pilot is restricted to GrapheneOS shiba.' >&2
+      if [[ "${ROM_FAMILY:-}/${DEVICE_NAME:-}" != grapheneos/shiba &&
+            "${ROM_FAMILY:-}/${DEVICE_NAME:-}" != lineageos/pdx235 ]]; then
+        echo 'Error: Nightzuku is supported only on GrapheneOS shiba and LineageOS pdx235.' >&2
         return 1
       fi
       printf '%s\n' locks/nightzuku-r67.json ;;

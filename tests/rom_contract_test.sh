@@ -527,6 +527,21 @@ test_snatchlock_pilot_identity() (
   fi
 )
 
+test_nightzuku_supported_targets() (
+  export SHIZUKU_PROVIDER=nightzuku
+  local target
+  for target in grapheneos/shiba lineageos/pdx235; do
+    assert_equals "locks/nightzuku-r67.json" "$(
+      ROM_FAMILY="${target%/*}" DEVICE_NAME="${target#*/}" shizuku_provider_lock
+    )" "Nightzuku lock on ${target}"
+  done
+  for target in grapheneos/pdx235 lineageos/shiba grapheneos/akita; do
+    if ROM_FAMILY="${target%/*}" DEVICE_NAME="${target#*/}" shizuku_provider_lock 2>/dev/null; then
+      fail "unreviewed Nightzuku target ${target} was accepted"
+    fi
+  done
+)
+
 test_shizuku_selection_follows_supported_rom_profiles() (
   local profile family device
   local -a cases=(
@@ -920,6 +935,7 @@ test_pdx235_msd_policy_inputs_change_only_that_selection_identity
 test_executable_lock_is_required_and_fingerprinted
 test_selected_legacy_module_versions_are_fingerprinted
 test_snatchlock_pilot_identity
+test_nightzuku_supported_targets
 test_shizuku_selection_follows_supported_rom_profiles
 test_shizuku_adapter_is_required_and_fingerprinted_only_when_enabled
 test_microg_spoof_patch_is_lineage_only_and_fingerprinted_when_enabled
