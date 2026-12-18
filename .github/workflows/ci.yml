@@ -201,8 +201,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          work="$RUNNER_TEMP/dc54-modem-tools"
-          mkdir -m 700 "$work"
+          work="$(mktemp -d /tmp/dc54-modem-tools.XXXXXXXX)"
+          trap 'rm -rf -- "$work"' EXIT
           python3 src/bootstrap_executable_tools.py --workdir "$work" \
             install --report "$work/report.json" avbroot
           avbroot="$(python3 src/bootstrap_executable_tools.py --workdir "$work" resolve avbroot)"
