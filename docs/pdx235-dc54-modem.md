@@ -54,3 +54,9 @@ behavior across reboot/failed-update recovery, SIM and eSIM, calls including
 IMS/VoLTE where provisioned, cellular data and Bluetooth on real hardware.
 A feed used by multiple variants needs a verified hardware-based install
 guard. The packaging check alone is not that guard.
+
+## Guarded ModOS qualification
+
+[The guarded signer draft](https://github.com/0cwa/my-avbroot-setup/pull/22) inserts `modem` without changing the existing runtime care-map verification. It passed a real disposable-key build of the published December 11 Magisk OTA. Source and output signatures and runtime care maps verified. Readback matched the exact Sony image and the source Magisk boot configuration. The other changes were limited to boot, system and the two vbmeta images for re-signing. No Bluetooth, DSP, modemst, other identity partitions, or partition table were added.
+
+For an installable test, use the existing build-only repository signing boundary, with the reviewed raw image supplied privately and locked to the exact Sony digest above. Verify the input and final candidate against the public OTA certificate and AVB key of the normal ModOS feed; require an encrypted recipient export. Do not copy release private keys outside that boundary or upload the raw firmware to public CI. The guarded engine's hosted checks must pass before using the repository keys. Select an OTA that meets the device's ordinary timestamp/fingerprint eligibility rather than changing signed metadata to force a reinstall. The regular feed remains unchanged.
