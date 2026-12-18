@@ -197,6 +197,17 @@ jobs:
       - name: Test pdx235 Custota metadata preparation
         run: bash tests/pdx235_custota_metadata_test.sh
 
+      - name: Test DC54 modem payload staging with generated images
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/dc54-modem-tools"
+          mkdir -p "$work"
+          python3 src/bootstrap_executable_tools.py --workdir "$work" \
+            install --report "$work/report.json" avbroot
+          avbroot="$(python3 src/bootstrap_executable_tools.py --workdir "$work" resolve avbroot)"
+          python3 tests/pdx235_dc54_modem_test.py --avbroot "$avbroot"
+
       - name: Run deterministic tests
         shell: bash
         env:

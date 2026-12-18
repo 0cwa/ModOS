@@ -1,0 +1,55 @@
+# Xperia 10 V modem OTA qualification (XQ-DC54 EU/UK only)
+
+The normal pdx235 OTA remains unchanged. The Dec 18 LineageOS 24.0 nightly has
+no modem partition. ModOS's avbroot replacement mechanism cannot add a missing
+partition. The qualification tool uses the pinned avbroot payload commands to
+add a physical modem partition before the usual avbroot OTA signing stage.
+It accepts only the reviewed LineageOS OTA and exact Sony raw image, generates
+disposable keys, verifies signatures and the extracted modem, and returns a
+receipt. It does not leave an OTA or make changes to device feeds.
+
+## Source and partition evidence
+
+- Sony XperiFirm catalog: XQ-DC54 Customized EU/UK, CID 25932957, 68.2.A.3.123.
+  The original Sony SIN was reconstructed twice independently. The hashes
+  checked by the script identify the exact raw input and official LineageOS ZIP.
+- The Sony factory GPT has separate physical modem_a and modem_b partitions
+  (408,944,640 bytes each); the stock modem image is 143,503,360 bytes. The
+  separate modemst1 and modemst2 partitions are not in the candidate.
+- The modem is not identical to the Japanese SOG11 modem from the same
+  release number. The Japanese update changes Bluetooth at the same time.
+  That does not establish whether XQ-DC54 EU/UK needs the matching Bluetooth
+  or other Sony firmware; do not infer a supported modem-only upgrade from
+  the packaging test.
+- The [LineageOS build model](https://github.com/LineageOS/android_device_sony_pdx235/blob/lineage-24.0/lineage_pdx235.mk)
+  is not hardware evidence. Use the factory model/market identification and
+  [USB fastboot product](https://docs.sailfishos.org/Support/Help_Articles/Managing_Sailfish_OS/Checklist_for_Sailfish_OS/)
+  as a separate read-only cross-check; do not use the ROM's device label.
+
+## Reproduce the packaging qualification
+
+With a reviewed Sony modem image obtained privately from the original Sony
+package, the official Dec 18 LineageOS ZIP, and the locked avbroot executable:
+
+```sh
+python3 src/ci/qualify_pdx235_dc54_modem.py \
+  --avbroot /path/to/avbroot \
+  --source-ota /path/to/lineage-24.0-20261218-nightly-pdx235-signed.zip \
+  --modem /path/to/modem.img --scratch /path/to/local/scratch
+```
+
+This checks the full LineageOS payload using the signing path used by ModOS;
+it does not build the ModOS module set. CI exercises payload assembly with
+generated images only. No Sony binaries, signed download URLs, test keys or
+firmware-bearing artifacts belong in the repository or public Actions runs.
+
+## Before producing an installable OTA
+
+Confirm a specific EU/UK XQ-DC54, its starting firmware/slot state, compatible
+Sony radio companions and a same-variant recovery path. Use the encrypted
+single-device candidate route with the existing ModOS trust identity and the
+normal module set, not a shared pdx235 feed. Verify installation, both slots'
+behavior across reboot/failed-update recovery, SIM and eSIM, calls including
+IMS/VoLTE where provisioned, cellular data and Bluetooth on real hardware.
+A feed used by multiple variants needs a verified hardware-based install
+guard. The packaging check alone is not that guard.
