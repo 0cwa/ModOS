@@ -3,11 +3,10 @@
 
 from contextlib import ExitStack
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -27,42 +26,13 @@ from lib.modules.verified import construct_locked_adapters, open_verified_select
 
 
 def _extension_fixture(root: Path) -> Path:
-    extension_root = root / 'extension'
-    manifest_root = extension_root / 'manifests'
-    adapter_root = extension_root / 'adapters'
-    manifest_root.mkdir(parents=True)
-    adapter_root.mkdir()
-    entries = []
-    for module_id in ('shizuku', 'exfatprogs-fsck'):
-        source_name = 'exfatprogs_fsck.py' if module_id.startswith('exfat') else 'shizuku.py'
-        source = REPOSITORY / 'src' / source_name
-        staged_source = adapter_root / source_name
-        shutil.copyfile(source, staged_source)
-        manifest_source = REPOSITORY / 'tools/modules/catalog' / f'{module_id}.toml'
-        shutil.copyfile(manifest_source, manifest_root / f'{module_id}.toml')
-        entries.append({
-            'id': module_id,
-            'kind': 'catalog-legacy',
-            'source': f'adapters/{source_name}',
-            'sha256': hashlib.sha256(staged_source.read_bytes()).hexdigest(),
-            'target': '_module_class',
-            'verification_schemes': ['sha256'] + (['apk-signature'] if module_id == 'shizuku' else []),
-            'trusted_signers': [
-                '268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30'
-            ] if module_id == 'shizuku' else [],
-            'digest_required': True,
-        })
-    extension_path = extension_root / 'adapter-extension.toml'
-    lines = ['schema_version = 1', 'catalog_directories = ["manifests"]']
-    for entry in entries:
-        lines.extend(('', '[[adapters]]'))
-        for field in ('id', 'kind', 'source', 'sha256', 'target'):
-            lines.append(f'{field} = {json.dumps(entry[field])}')
-        for field in ('verification_schemes', 'trusted_signers'):
-            lines.append(f'{field} = {json.dumps(entry[field])}')
-        lines.append('digest_required = true')
-    extension_path.write_text('\n'.join(lines) + '\n')
-    return extension_path
+    # Stage the actual extension, including the production trust policy.
+    return Path(subprocess.check_output([
+        sys.executable, str(REPOSITORY / 'tools/modules/build_adapter_extension.py'),
+        '--repository-root', str(REPOSITORY),
+        '--helper-root', str(HELPER_ROOT),
+        '--output', str(root / 'extension'),
+    ], text=True).strip())
 
 
 def _lock_fixture(root: Path, cache: Path) -> Path:
