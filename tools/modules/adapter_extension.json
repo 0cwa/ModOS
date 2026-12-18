@@ -132,6 +132,19 @@
         "799bcac8a1aaa20c6d22f1c803b8ac8826e2459d85ccf75171c6492a175abe32"
       ],
       "digest_required": true
+    },
+    {
+      "id": "lineage-vold-exfat-timeout",
+      "kind": "legacy-cli",
+      "source_path": "src/lineage_vold.py",
+      "source": "adapters/lineage_vold.py",
+      "sha256": "cef53c00db4a6b73e5399d01bea13a151fc93af49c66337e720ea132e6b41692",
+      "target": "_module_class",
+      "verification_schemes": [
+        "sha256"
+      ],
+      "trusted_signers": [],
+      "digest_required": true
     }
   ]
 }
