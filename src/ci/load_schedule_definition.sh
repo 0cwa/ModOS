@@ -65,6 +65,15 @@ fsck_sysfs_sepolicy="$(toml_resolve_value fsck_sysfs_sepolicy '')"
 microg="$(toml_resolve_value microg false)"
 microg_spoof_patch="$(toml_resolve_value microg_spoof_patch false)"
 shizuku="$(toml_resolve_value shizuku '')"
+shizuku_provider="$(toml_resolve_value shizuku_provider official)"
+case "${shizuku_provider}" in
+  official|nightzuku) ;;
+  *) echo '::error::Scheduled Shizuku provider has no reviewed APK lock.'; exit 1 ;;
+esac
+if [[ "${shizuku_provider}" == nightzuku && ( "${rom_family}" != grapheneos || "${device_id}" != shiba ) ]]; then
+  echo '::error::The Nightzuku pilot is restricted to GrapheneOS shiba.'
+  exit 1
+fi
 boot_animation="$(toml_resolve_value boot_animation '')"
 compatible_sepolicy_patching="$(toml_resolve_value compatible_sepolicy_patching '')"
 exfatprogs_fsck="$(toml_resolve_value exfatprogs_fsck false)"
@@ -115,6 +124,7 @@ esac
   echo "microg=${microg}"
   echo "microg_spoof_patch=${microg_spoof_patch}"
   echo "shizuku=${shizuku}"
+  echo "shizuku_provider=${shizuku_provider}"
   echo "boot_animation=${boot_animation}"
   echo "compatible_sepolicy_patching=${compatible_sepolicy_patching}"
   echo "exfatprogs_fsck=${exfatprogs_fsck}"
@@ -139,6 +149,7 @@ esac
   echo "ADDITIONALS_MICROG=${microg}"
   echo "ADDITIONALS_MICROG_SPOOF_PATCH=${microg_spoof_patch}"
   echo "ADDITIONALS_SHIZUKU=${shizuku}"
+  echo "MODOS_SHIZUKU_PROVIDER=${shizuku_provider}"
   echo "ADDITIONALS_BOOT_ANIMATION=${boot_animation}"
   echo "ADDITIONALS_MAS_COMPATIBLE_SEPOLICY=${compatible_sepolicy_patching}"
   echo "ADDITIONALS_EXFATPROGS_FSCK=${exfatprogs_fsck}"

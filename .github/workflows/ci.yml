@@ -256,6 +256,8 @@ jobs:
       device-id: shiba
       root: false
       root-mode: both
+      shizuku: ${{ startsWith(github.head_ref, 'integration/nightzuku') }}
+      shizuku-provider: ${{ startsWith(github.head_ref, 'integration/nightzuku') && 'nightzuku' || 'official' }}
       magisk-preinit-device: sda10
       update-channel: stable
       compatible-sepolicy-patching: false

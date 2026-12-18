@@ -7,7 +7,7 @@
     {
       "source_path": "tools/modules/catalog/shizuku.toml",
       "source": "manifests/shizuku.toml",
-      "sha256": "35adfc16a76f6fa9b4d96ad651b6056e0812e5b30ab357b2059a6f7ef7bd7a58"
+      "sha256": "d0fa5b165de42ce53f04e5dc221b40c2355634651fcd1723c9c3419eca42efd8"
     },
     {
       "source_path": "tools/modules/catalog/exfatprogs-fsck.toml",
@@ -52,14 +52,15 @@
       "kind": "catalog-legacy",
       "source_path": "src/shizuku.py",
       "source": "adapters/shizuku.py",
-      "sha256": "30dc2507b69e94ca8ad3bc892ebd04664f3cadd85ca70f0905601d8892ed6270",
+      "sha256": "234af3be968566dfeb3fa9000fc3c31ca32e22dbe0e29334288dfbb178720d84",
       "target": "_module_class",
       "verification_schemes": [
         "sha256",
         "apk-signature"
       ],
       "trusted_signers": [
-        "268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30"
+        "268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30",
+        "979d6f3eb2c27974ea35deb11a464c053c390511e575cf9a941be47308b60563"
       ],
       "digest_required": true
     },

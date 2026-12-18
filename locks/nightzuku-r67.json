@@ -1,0 +1,33 @@
+{
+  "modules": [
+    {
+      "artifacts": [
+        {
+          "allowed_origins": [
+            "https://github.com",
+            "https://release-assets.githubusercontent.com"
+          ],
+          "apk": {
+            "package_name": "kerneldroid.nightzuku",
+            "signer_sha256": "979d6f3eb2c27974ea35deb11a464c053c390511e575cf9a941be47308b60563",
+            "version_code": 67
+          },
+          "archive": null,
+          "id": "manager-apk",
+          "immutable_url": "https://github.com/kerneldroid/Nightzuku/releases/download/v13.7.1-r67-hotfix/nightzuku-v13.7.1-r67-hotfix-release.apk",
+          "kind": "apk",
+          "legal": null,
+          "role": "injection-input",
+          "sha256": "fc3674de9feb13f38e7d4bc12b697b911d489c0622edf7a116e3b512a0f65ef4",
+          "size": 6001286,
+          "source": null,
+          "source_verification": null,
+          "version": "13.7.1-r67-hotfix"
+        }
+      ],
+      "id": "shizuku",
+      "version": "v13.7.1-r67-hotfix"
+    }
+  ],
+  "schema_version": 1
+}
