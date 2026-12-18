@@ -24,6 +24,10 @@ enforced_by = 'adapter'
 type = 'apk-signer-sha256'
 value = '268b5590e868fb08bae7e0ac413564cd1ff88f5ccff74af9dbd0dc918e30db30'
 
+[[verification.trust_roots]]
+type = 'apk-signer-sha256'
+value = '979d6f3eb2c27974ea35deb11a464c053c390511e575cf9a941be47308b60563'
+
 [compatibility]
 root_modes = ['rootless', 'rooted']
 architectures = ['any']

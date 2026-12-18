@@ -47,6 +47,8 @@ check_definition() {
       fail "${file}: scheduled force update must default to false"
     [[ "$(toml_resolve_value shizuku '')" == true ]] ||
       fail "${file}: scheduled Shizuku selection must be enabled"
+    [[ "$(toml_resolve_value shizuku_provider '')" == nightzuku ]] ||
+      fail "${file}: scheduled build must select Nightzuku"
 
     local expected_microg=false
     [[ "${expected_family}" != lineageos ]] || expected_microg=true
@@ -108,6 +110,10 @@ check_loader() {
     fail "${file}: loader did not enable scheduled Shizuku"
   grep -Fxq 'ADDITIONALS_SHIZUKU=true' "${env_file}" ||
     fail "${file}: loader did not export Shizuku for preflight"
+  grep -Fxq 'shizuku_provider=nightzuku' "${output_file}" ||
+    fail "${file}: loader did not forward Nightzuku"
+  grep -Fxq 'MODOS_SHIZUKU_PROVIDER=nightzuku' "${env_file}" ||
+    fail "${file}: loader did not export Nightzuku for preflight"
   local expected_exfat=false
   [[ "${expected_family}" != lineageos ]] || expected_exfat=true
   grep -Fxq "exfatprogs_fsck=${expected_exfat}" "${output_file}" ||
@@ -289,5 +295,13 @@ for name, output in scheduled_boolean_outputs.items():
         f"{name}: scheduled false must remain boolean false, not use an absent "
         f"manual input: {actual!r}"
     )
+assert bindings["shizuku-provider"] == (
+    "${{ github.event_name == 'schedule' && needs.preflight.outputs.shizuku_provider "
+    "|| inputs.shizuku-provider || 'official' }}"
+)
+lineage = Path(".github/workflows/release-lineage.yml").read_text()
+assert "shizuku_provider: ${{ steps.definition.outputs.shizuku_provider }}" in lineage
+assert "shizuku-provider: ${{ needs.schedule_config.outputs.shizuku_provider }}" in lineage
+assert "shizuku-provider: ${{ inputs.shizuku-provider }}" in lineage
 print("GrapheneOS scheduled boolean routing checks passed")
 PYTEST

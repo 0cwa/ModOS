@@ -14,6 +14,24 @@ source "${_rom_profiles_source_dir}/development_profile.sh"
 source "${_rom_profiles_source_dir}/magisk.sh"
 unset _rom_profiles_source_dir
 
+# One image service, one selected APK. The lock digest is part of OTA identity.
+function shizuku_provider_lock() {
+  case "${SHIZUKU_PROVIDER:-${MODOS_SHIZUKU_PROVIDER:-official}}" in
+    official) printf '%s\n' locks/shizuku-v13.6.0.json ;;
+    nightzuku)
+      if [[ "${ROM_FAMILY:-}/${DEVICE_NAME:-}" != grapheneos/shiba &&
+            "${ROM_FAMILY:-}/${DEVICE_NAME:-}" != lineageos/pdx235 ]]; then
+        echo 'Error: Nightzuku is supported only on GrapheneOS shiba and LineageOS pdx235.' >&2
+        return 1
+      fi
+      printf '%s\n' locks/nightzuku-r67.json ;;
+    shizuku-plus)
+      echo 'Error: Shizuku+ is not yet available: a reviewed post-hardening signed APK is required.' >&2
+      return 1 ;;
+    *) echo 'Error: unknown Shizuku provider.' >&2; return 1 ;;
+  esac
+}
+
 function _require_profile_boolean() {
   local name="${1}"
   local value="${2}"
@@ -349,7 +367,9 @@ function module_selection_fingerprint() {
   if [[ "${ADDITIONALS[SHIZUKU]}" == 'true' ]]; then
     # Shizuku uses the same init-managed shell service in every OTA flavor.
     shizuku_root_mode="rootless"
-    shizuku_lock_digest="$(_locked_input_digest locks/shizuku-v13.6.0.json)" || {
+    local shizuku_lock
+    shizuku_lock="$(shizuku_provider_lock)" || return 1
+    shizuku_lock_digest="$(_locked_input_digest "${shizuku_lock}")" || {
       echo "Error: the Shizuku lock is not clean and checked in." >&2
       return 1
     }
@@ -547,6 +567,7 @@ function module_selection_fingerprint() {
   SELECTION_SHIZUKU_LOCK_SHA256="${shizuku_lock_digest}"
   SELECTION_SHIZUKU_ADAPTER_SHA256="${shizuku_adapter_digest}"
   SELECTION_SHIZUKU_ROOT_MODE="${shizuku_root_mode}"
+  SELECTION_SHIZUKU_PROVIDER="${SHIZUKU_PROVIDER:-${MODOS_SHIZUKU_PROVIDER:-official}}"
   SELECTION_MODULE_SNATCHLOCK="${ADDITIONALS[SNATCHLOCK]}"
   SELECTION_SNATCHLOCK_LOCK_SHA256="${snatchlock_lock_digest}"
   SELECTION_SNATCHLOCK_ADAPTER_SHA256="${snatchlock_adapter_digest}"

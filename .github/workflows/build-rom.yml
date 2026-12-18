@@ -58,6 +58,10 @@ on:
         required: false
         type: boolean
         default: false
+      shizuku-provider:
+        description: Manager for init startup
+        type: string
+        default: official
       shizuku:
         description: Include Shizuku with automatic shell startup without debugging
         required: false
@@ -156,6 +160,7 @@ env:
   ADDITIONALS_MICROG_SPOOF_PATCH: ${{ inputs.microg-spoof-patch }}
   ADDITIONALS_DISABLE_SYSTEM_UPDATER: ${{ inputs.disable-system-updater }}
   ADDITIONALS_SHIZUKU: ${{ inputs.shizuku }}
+  MODOS_SHIZUKU_PROVIDER: ${{ inputs.shizuku-provider }}
   ADDITIONALS_SNATCHLOCK: ${{ inputs.snatchlock }}
   ADDITIONALS_EXFATPROGS_FSCK: ${{ inputs.exfatprogs-fsck }}
   ADDITIONALS_FSCK_SYSFS_SEPOLICY: ${{ inputs.fsck-sysfs-sepolicy }}
@@ -193,6 +198,10 @@ jobs:
               echo '::error::Candidate export requires an explicit nonpublishing repository-signed development candidate'
               exit 1
             }
+          fi
+          if [[ "${MODOS_SHIZUKU_PROVIDER:-official}" != official && "${ADDITIONALS_SHIZUKU:-false}" != true ]]; then
+            echo '::error::Selecting another Shizuku provider requires enabling the Shizuku module.'
+            exit 1
           fi
           case "${SIGNING_MODE}" in
             disposable|repository) ;;

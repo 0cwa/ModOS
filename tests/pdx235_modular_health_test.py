@@ -16,7 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src" / "device"))
 from modos_health.common import Context, MAX_PROBE_OUTPUT, STATUSES
-from modos_health.checks import magisk, microg, microg_spoof_patch, msd
+from modos_health.checks import magisk, microg, microg_spoof_patch, msd, shizuku
 
 spec = importlib.util.spec_from_file_location(
     "check_pdx235_modules", ROOT / "src/device/check_pdx235_modules.py"
@@ -97,6 +97,19 @@ class HealthAuditTests(unittest.TestCase):
         self.assertTrue(selections["microg"])
         self.assertTrue(selections["custota"])
         self.assertTrue(selections["shizuku"])
+
+    def test_nightzuku_health_checks_product_manager_not_old_manager(self):
+        for path, expected in (
+            ("/product/app/Shizuku/Shizuku.apk", "FAIL"),
+            ("/data/app/updated/base.apk", "WARNING"),
+        ):
+            with self.subTest(path=path):
+                ctx, fake = fake_ctx()
+                fake.overrides["pm path kerneldroid.nightzuku"] = (0, f"package:{path}\n")
+                fake.overrides["pm list packages -d"] = (0, "package:kerneldroid.nightzuku\n")
+                result = shizuku.check(ctx)[0]
+                self.assertEqual(result["check"], "manager-package")
+                self.assertEqual(result["status"], expected)
 
     def test_shizuku_audit_distinguishes_a_stopped_service(self):
         selected = {name: name == "shizuku" for name, _, _ in audit.MODULES}

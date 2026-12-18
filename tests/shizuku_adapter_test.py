@@ -318,5 +318,28 @@ class ShizukuAdapterTest(unittest.TestCase):
                     shizuku._read_payload(apk)
 
 
+class ProviderContractTest(unittest.TestCase):
+    def test_nightzuku_uses_its_own_lock_and_only_its_manager(self):
+        lock = json.loads((Path(__file__).resolve().parents[1] / "locks/nightzuku-r67.json").read_text())
+        artifact = lock["modules"][0]["artifacts"][0]
+        with patch.dict(os.environ, {shizuku.PROVIDER_ENVIRONMENT: "nightzuku"}):
+            self.assertEqual(shizuku._payload_identity()[:2], (artifact["sha256"], artifact["size"]))
+            self.assertIn("libandroidx.graphics.path.so", shizuku._payload_identity()[2])
+            root = ET.fromstring(shizuku._rootless_component_overrides())
+            component_sets = root.findall("component-override")
+            self.assertEqual([x.get("package") for x in component_sets], ["kerneldroid.nightzuku"])
+            self.assertEqual(len(component_sets[0]), 5)
+            self.assertTrue(all(x.get("enabled") == "false" for x in component_sets[0]))
+            with self.assertRaises(shizuku.ShizukuModuleError):
+                shizuku._read_payload(None, verified_bytes=b"random or wrong APK")
+        self.assertIn(b"user shell", shizuku._rootless_init_rc())
+        self.assertIn(b"seclabel u:r:shell:s0", shizuku._rootless_init_rc())
+
+    def test_shizuku_plus_does_not_fall_back_to_another_signer(self):
+        with patch.dict(os.environ, {shizuku.PROVIDER_ENVIRONMENT: "shizuku-plus"}):
+            with self.assertRaisesRegex(shizuku.ShizukuModuleError, "no reviewed APK lock"):
+                shizuku._rootless_component_overrides()
+
+
 if __name__ == "__main__":
     unittest.main()

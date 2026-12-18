@@ -166,7 +166,10 @@ test_local_default_matches_shared_scheduled_settings() (
     fi
   done
 
+  # Hosted OTAs deliberately select Nightzuku; local builds still opt in.
+  unset 'shared[shizuku_provider]'
   check_toml_env "${REPO_ROOT}/env.toml" >/dev/null
+  assert_equals official "$(config_schema_resolve_value shizuku_provider)" "local Shizuku provider"
   for key in "${!shared[@]}"; do
     assert_equals "${shared[${key}]}" "$(config_schema_resolve_value "${key}")" "shared build setting ${key}"
   done

@@ -4,8 +4,8 @@
 The adapter uses one common product/init layout across ModOS ROM profiles.
 It checks required image partitions, shell executable metadata, native ABI
 payloads, and file-context support, but target-device startup remains
-unverified. Magisk builds install the same manager and leave server startup to
-Shizuku's ROOT mode after user setup.
+unverified. The standard paired OTA build uses the same shell service in both
+flavors, with or without Magisk.
 """
 
 from __future__ import annotations
@@ -24,6 +24,9 @@ from typing import Any
 
 APK_SHA256 = "6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f"
 APK_SIZE = 2571773
+NIGHTZUKU_SHA256 = "fc3674de9feb13f38e7d4bc12b697b911d489c0622edf7a116e3b512a0f65ef4"
+NIGHTZUKU_SIZE = 6001286
+PROVIDER_ENVIRONMENT = "MODOS_SHIZUKU_PROVIDER"
 APK_ENVIRONMENT = "PIXENEOS_SHIZUKU_APK_PATH"
 ROOT_MODE_ENVIRONMENT = "PIXENEOS_SHIZUKU_ROOT_MODE"
 ROM_FAMILY_ENVIRONMENT = "PIXENEOS_ROM_FAMILY"
@@ -56,6 +59,19 @@ def root_mode_from_environment() -> str:
     return mode
 
 
+def _provider() -> str:
+    provider = os.environ.get(PROVIDER_ENVIRONMENT, "official")
+    if provider not in {"official", "nightzuku"}:
+        raise ShizukuModuleError("Shizuku provider has no reviewed APK lock")
+    return provider
+
+
+def _payload_identity() -> tuple[str, int, tuple[str, ...]]:
+    if _provider() == "nightzuku":
+        return NIGHTZUKU_SHA256, NIGHTZUKU_SIZE, (*APK_NATIVE_LIBRARIES, "libandroidx.graphics.path.so")
+    return APK_SHA256, APK_SIZE, APK_NATIVE_LIBRARIES
+
+
 def _read_payload(path: Path | None, *, verified_bytes: bytes | None = None) -> tuple[bytes, dict[str, dict[str, bytes]]]:
     if verified_bytes is None:
         try:
@@ -69,7 +85,8 @@ def _read_payload(path: Path | None, *, verified_bytes: bytes | None = None) -> 
             raise ShizukuModuleError("locked Shizuku APK is unavailable") from exc
     else:
         apk_bytes = verified_bytes
-    if hashlib.sha256(apk_bytes).hexdigest() != APK_SHA256:
+    expected_digest, _, required_libraries = _payload_identity()
+    if hashlib.sha256(apk_bytes).hexdigest() != expected_digest:
         raise ShizukuModuleError("Shizuku APK does not match its locked SHA-256")
 
     native_libraries: dict[str, dict[str, bytes]] = {}
@@ -79,7 +96,7 @@ def _read_payload(path: Path | None, *, verified_bytes: bytes | None = None) -> 
             for abi in SUPPORTED_STARTER_ABIS:
                 present = {
                     name: f"lib/{abi}/{name}" in archive_members
-                    for name in APK_NATIVE_LIBRARIES
+                    for name in required_libraries
                 }
                 if not any(present.values()):
                     continue
@@ -88,7 +105,7 @@ def _read_payload(path: Path | None, *, verified_bytes: bytes | None = None) -> 
                         f"Shizuku APK has an incomplete native library set for {abi}"
                     )
                 native_libraries[abi] = {}
-                for name in APK_NATIVE_LIBRARIES:
+                for name in required_libraries:
                     library = archive.read(f"lib/{abi}/{name}")
                     if (
                         not library.startswith(b"\x7fELF")
@@ -150,17 +167,21 @@ exec /system/bin/app_process "-Djava.class.path=$apk" \\
 
 
 def _rootless_component_overrides() -> bytes:
-    # The official v13.6.0 boot receiver can enable USB and wireless ADB when
-    # the last launch used UID 2000. Init replaces that startup mechanism.
-    # Apply the platform's component default override without modifying or
-    # re-signing the upstream APK; retain the receiver for Magisk ROOT mode.
-    return b'''<?xml version="1.0" encoding="utf-8"?>
-<config>
-    <component-override package="moe.shizuku.privileged.api">
-        <component class="moe.shizuku.manager.receiver.BootCompleteReceiver" enabled="false" />
-    </component-override>
-</config>
-'''
+    # ModOS init is the only automatic starter. Do not edit the signed APK.
+    package = "moe.shizuku.privileged.api"
+    components = ["moe.shizuku.manager.receiver.BootCompleteReceiver"]
+    if _provider() == "nightzuku":
+        package = "kerneldroid.nightzuku"
+        components.extend((
+            "moe.shizuku.manager.receiver.AdbBootStartJobService",
+            "moe.shizuku.manager.service.DirectBootStartService",
+            "moe.shizuku.manager.control.NightControlProvider",
+            "moe.shizuku.manager.control.NightControlReceiver",
+        ))
+    children = "\n".join(f'        <component class="{component}" enabled="false" />' for component in components)
+    return (f'<?xml version="1.0" encoding="utf-8"?>\n<config>\n'
+            f'    <component-override package="{package}">\n{children}\n'
+            f'    </component-override>\n</config>\n').encode("ascii")
 
 
 def validate_target(rom_family: str) -> None:
@@ -302,13 +323,14 @@ def inject_payload(
 
 def _context_payload(context: Any) -> bytes:
     """Consume the locked inode, never a separately selected environment path."""
+    expected_digest, expected_size, _ = _payload_identity()
     artifact = context.artifact("manager-apk")
     if (context.module_id != "shizuku" or artifact.role != "injection-input"
-            or artifact.sha256 != APK_SHA256 or artifact.size != APK_SIZE):
+            or artifact.sha256 != expected_digest or artifact.size != expected_size):
         raise ShizukuModuleError("catalog Shizuku artifact differs from the reviewed payload")
     with artifact.open() as source:
-        payload = source.read(APK_SIZE + 1)
-    if len(payload) != APK_SIZE or hashlib.sha256(payload).hexdigest() != APK_SHA256:
+        payload = source.read(expected_size + 1)
+    if len(payload) != expected_size or hashlib.sha256(payload).hexdigest() != expected_digest:
         raise ShizukuModuleError("catalog Shizuku payload changed after verification")
     return payload
 

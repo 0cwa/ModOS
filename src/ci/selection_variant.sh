@@ -231,6 +231,11 @@ function selection_variant_manifest() {
   # Omit this field when disabled to preserve existing unrelated selections.
   if [[ "${SELECTION_MODULE_SHIZUKU}" == 'true' ]]; then
     printf '%s\n' "shizuku_adapter_sha256=${SELECTION_SHIZUKU_ADAPTER_SHA256}"
+    case "${SELECTION_SHIZUKU_PROVIDER:-official}" in
+      official) ;;
+      nightzuku) printf '%s\n' 'shizuku_provider=nightzuku' ;;
+      *) echo 'Error: invalid active Shizuku provider in OTA identity.' >&2; return 1 ;;
+    esac
   fi
 
   # Keep the pilot out of the manifest for builds that do not select it.

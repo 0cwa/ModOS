@@ -280,6 +280,9 @@ jobs:
       compatible-sepolicy-patching: true
       allow-unauthorized-adb: false
       microg: true
+      microg-spoof-patch: ${{ startsWith(github.head_ref, 'integration/nightzuku') }}
+      shizuku: ${{ startsWith(github.head_ref, 'integration/nightzuku') }}
+      shizuku-provider: ${{ startsWith(github.head_ref, 'integration/nightzuku') && 'nightzuku' || 'official' }}
       bcr: true
       # MSD qualification branches exercise the QTI and exFAT policy paths together.
       msd: ${{ startsWith(github.head_ref, 'integration/pdx235-msd') }}
@@ -307,12 +310,15 @@ jobs:
       device-id: shiba
       root: false
       root-mode: both
+      shizuku: ${{ startsWith(github.head_ref, 'integration/nightzuku') }}
+      shizuku-provider: ${{ startsWith(github.head_ref, 'integration/nightzuku') && 'nightzuku' || 'official' }}
       magisk-preinit-device: sda10
       update-channel: stable
       compatible-sepolicy-patching: false
       allow-unauthorized-adb: false
       microg: false
       bcr: false
+      msd: ${{ startsWith(github.head_ref, 'integration/nightzuku') }}
       exfatprogs-fsck: false
       fsck-sysfs-sepolicy: false
       disable-system-updater: true
