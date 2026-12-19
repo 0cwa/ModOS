@@ -62,7 +62,7 @@ function _declarations_apply_schema_defaults() {
         else
           current_value=''
         fi
-        printf -v "${destination}" '%s' "${current_value:-${default_value}}"
+        printf -v "${destination}" '%s' "${current_value:-${caller_value:-${default_value}}}"
         ;;
       array:caller-or-default)
         local -n destination_ref="${destination}"
