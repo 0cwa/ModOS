@@ -121,21 +121,23 @@ def main():
     for event, ref, profile, release_type, signing_mode, device, artifact in itertools.product(
             ("schedule", "pull_request", "workflow_dispatch"),
             ("refs/heads/main", "refs/heads/qualify/dc54-eu-modem-ota"),
-            ("none", "dc54-private-modem"), ("default", "build-only"),
+            ("none", "dc54-modem-artifact"), ("default", "build-only"),
             ("disposable", "repository"), ("pdx235", "shiba"), ("", "123")):
         args = dict(event=event, ref=ref, profile=profile, release_type=release_type,
                     signing_mode=signing_mode, device=device, artifact=artifact)
         expected = (event == "workflow_dispatch" and ref.endswith("/dc54-eu-modem-ota")
-                    and profile == "dc54-private-modem" and release_type == "build-only"
+                    and profile == "dc54-modem-artifact" and release_type == "build-only"
                     and signing_mode == "repository" and device == "pdx235" and not artifact)
-        assert selected("private_dc54_modem", **args) == expected, args
-        if profile == "dc54-private-modem" or ref.endswith("/dc54-eu-modem-ota"):
+        assert selected("dc54_modem_artifact", **args) == expected, args
+        if profile == "dc54-modem-artifact" or ref.endswith("/dc54-eu-modem-ota"):
             assert not any(selected(route, **args) for route in routes), args
-    private = job("private_dc54_modem")
+    private = job("dc54_modem_artifact")
     assert "contents: read" in private and "contents: write" not in private
     assert "upload-artifact" in private and "publish:" not in private
-    assert "dc54/encrypted/candidate-1.cms.der" in private
-    assert "dc54/encrypted/manifest.json" in private
+    assert "dc54/artifact/XQ-DC54-EU-UK-TEST-ONLY.zip" in private
+    assert "dc54/artifact/verification.json" in private
+    assert "DC54_RECIPIENT" not in private
+    assert "/artifact/*" not in private
     for route in routes:
         for event in ("schedule", "push", "pull_request"):
             assert not selected(route, event=event, message=SCHEDULED_RELEASE, should_build="true")

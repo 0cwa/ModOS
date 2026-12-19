@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a single encrypted, nonpublishing DC54 candidate from a locked ModOS OTA."""
+"""Build a single build-only DC54 test artifact from a locked ModOS OTA."""
 
 import argparse
 import base64
@@ -11,7 +11,6 @@ import sys
 import tempfile
 import zipfile
 
-from encrypt_device_candidate import encrypt_candidate, validate_recipient
 from qualify_pdx235_dc54_modem import MODEM_SHA256, MODEM_SIZE, PARTITIONS, check_input, digest
 
 BASE_SHA256 = "25cbaf25732b996567c6fe52b33ad65cbb06b562d8215db566ca21ec7df64577"
@@ -49,9 +48,14 @@ def eligibility(ota):
         return fields
 
 
+def stage_verified_artifact(stage, ota, metadata):
+    """Only call after verification; never copy input images or keys."""
+    stage.mkdir(mode=0o700, exist_ok=False)
+    (stage / "verification.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    ota.rename(stage / "XQ-DC54-EU-UK-TEST-ONLY.zip")
+
+
 def build(source, modem, helper, stage):
-    recipient = os.environ["DC54_RECIPIENT"]
-    validate_recipient(recipient)
     check_input(source, BASE_SHA256, "ModOS Magisk base")
     check_input(modem, MODEM_SHA256, "Sony DC54 EU/UK modem", MODEM_SIZE)
     if run("git", "-C", helper, "rev-parse", "HEAD", capture=True).decode().strip() != HELPER_COMMIT:
@@ -67,7 +71,7 @@ def build(source, modem, helper, stage):
         signing[key] = value
     with tempfile.TemporaryDirectory(prefix="dc54-private-", dir=stage.parent) as tmp:
         work = Path(tmp)
-        stage_file = work / "XQ-DC54-EU-UK-PRIVATE-TEST.zip"
+        stage_file = work / "XQ-DC54-EU-UK-TEST-ONLY.zip"
         bootstrap = work / "tools"
         bootstrap.mkdir(mode=0o700)
         run(sys.executable, ROOT / "src/bootstrap_executable_tools.py",
@@ -135,13 +139,12 @@ def build(source, modem, helper, stage):
         # ZIP offsets necessarily change; signed eligibility must not.
         if eligibility(source) != eligibility(stage_file):
             raise ValueError("OTA installation eligibility changed")
-        meta = {"scope": "private hardware qualification only", "hardware": "XQ-DC54 EU/UK",
+        meta = {"scope": "public CI artifact only; no release or OTA feed", "hardware": "XQ-DC54 EU/UK",
                 "source_ota_sha256": BASE_SHA256, "ota_sha256": digest(stage_file),
                 "modem_sha256": MODEM_SHA256, "engine_commit": HELPER_COMMIT,
                 "ota_certificate_sha256": CERT_SHA256, "avb_pkmd_sha256": AVB_SHA256,
                 "unchanged_partitions": UNCHANGED}
-        Path(str(stage_file) + ".selection.json").write_text(json.dumps(meta, indent=2) + "\n")
-        encrypt_candidate(work, stage, recipient, [stage_file], public_key)
+        stage_verified_artifact(stage, stage_file, meta)
 
 
 def main():

@@ -36,24 +36,28 @@ class CandidateTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         candidate.eligibility(ota)
 
-    def test_missing_or_invalid_recipient_never_runs_signer(self):
-        with patch.dict(os.environ, {"DC54_RECIPIENT": "not-a-public-certificate"}, clear=True):
-            with patch.object(candidate, "run") as run:
-                with self.assertRaises(ValueError):
-                    candidate.build(None, None, None, None)
-                run.assert_not_called()
+    def test_artifact_contains_only_plain_ota_and_receipt(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            ota = root / "candidate.zip"
+            ota.write_bytes(b"fixture ZIP")
+            (root / "modem.img").write_bytes(b"never uploaded")
+            candidate.stage_verified_artifact(root / "stage", ota, {"test": True})
+            paths = sorted(p.name for p in (root / "stage").iterdir())
+            self.assertEqual(paths, ["XQ-DC54-EU-UK-TEST-ONLY.zip", "verification.json"])
+            self.assertEqual((root / "stage" / paths[0]).read_bytes(), b"fixture ZIP")
+            self.assertFalse(ota.exists())
 
     def test_wrong_modem_cannot_reach_signer(self):
         with tempfile.TemporaryDirectory() as work:
             bogus = Path(work) / "modem.img"
             bogus.write_bytes(b"not the Sony modem")
             check = candidate.check_input
-            with patch.dict(os.environ, {"DC54_RECIPIENT": "validated-by-fixture"}):
-                with patch.object(candidate, "validate_recipient"), patch.object(candidate, "run") as run:
-                    with patch.object(candidate, "check_input", side_effect=lambda *a: check(*a) if len(a) == 4 else None):
-                        with self.assertRaisesRegex(ValueError, "Sony DC54"):
-                            candidate.build(None, bogus, None, None)
-                    run.assert_not_called()
+            with patch.dict(os.environ, {}, clear=True), patch.object(candidate, "run") as run:
+                with patch.object(candidate, "check_input", side_effect=lambda *a: check(*a) if len(a) == 4 else None):
+                    with self.assertRaisesRegex(ValueError, "Sony DC54"):
+                        candidate.build(None, bogus, None, None)
+                run.assert_not_called()
 
 
 if __name__ == "__main__":
