@@ -12,8 +12,36 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/ci"))
 import build_dc54_private_candidate as candidate
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from bootstrap_io import ensure_private_directory
+
 
 class CandidateTest(unittest.TestCase):
+    def test_bootstrap_path_under_shared_runner_temp(self):
+        class BootstrapReached(Exception):
+            pass
+
+        def run(*args, **kwargs):
+            if args[0] == "git":
+                return candidate.HELPER_COMMIT.encode() if args[3] == "rev-parse" else b""
+            bootstrap = Path(args[args.index("--workdir") + 1])
+            self.assertEqual(bootstrap.parent, Path("/tmp"))
+            ensure_private_directory(bootstrap)
+            raise BootstrapReached
+
+        with tempfile.TemporaryDirectory(dir="/tmp") as work:
+            runner_temp = Path(work) / "runner-temp"
+            runner_temp.mkdir()
+            runner_temp.chmod(0o755)
+            staging = runner_temp / "dc54"
+            staging.mkdir(mode=0o700)
+            fake_env = dict.fromkeys(("AVB_KEY", "OTA_KEY", "CERT_OTA",
+                                      "PASSPHRASE_AVB", "PASSPHRASE_OTA"), "test-fixture")
+            with patch.dict(os.environ, fake_env, clear=True), \
+                 patch.object(candidate, "check_input"), patch.object(candidate, "run", side_effect=run):
+                with self.assertRaises(BootstrapReached):
+                    candidate.build(None, None, staging, staging / "artifact")
+
     def test_only_one_new_physical_partition_name(self):
         base = sorted(candidate.PARTITIONS)
         candidate.require_partition_sets(base, [*base, "modem"])
