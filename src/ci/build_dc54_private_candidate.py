@@ -69,11 +69,17 @@ def build(source, modem, helper, stage):
         if key in {"AVB_KEY", "OTA_KEY", "CERT_OTA"} and not value.strip():
             raise ValueError("Missing repository signing material")
         signing[key] = value
-    with tempfile.TemporaryDirectory(prefix="dc54-private-", dir=stage.parent) as tmp:
+    # The executable guard checks every directory below its trusted anchor.
+    # GitHub's runner temp has shared ancestors even when our child is mode 0700.
+    # Keep only verified executables under a private direct child of /tmp;
+    # candidate bytes and signing files stay on the artifact staging filesystem.
+    with (
+        tempfile.TemporaryDirectory(prefix="dc54-private-", dir=stage.parent) as tmp,
+        tempfile.TemporaryDirectory(prefix="dc54-bootstrap-", dir="/tmp") as tools_tmp,
+    ):
         work = Path(tmp)
         stage_file = work / "XQ-DC54-EU-UK-TEST-ONLY.zip"
-        bootstrap = work / "tools"
-        bootstrap.mkdir(mode=0o700)
+        bootstrap = Path(tools_tmp)
         run(sys.executable, ROOT / "src/bootstrap_executable_tools.py",
             "--workdir", bootstrap, "install", "--report", bootstrap / "receipt.json", "afsr")
         bootstrapped = run(sys.executable, helper / "tools/care-map/build_and_run.py",
