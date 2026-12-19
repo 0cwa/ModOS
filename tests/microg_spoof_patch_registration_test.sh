@@ -156,4 +156,21 @@ append_enabled_module_arguments module_args
 printf '%s\n' "${module_args[@]}" | grep -Fxq -- '--module-microg-spoof-patch'
 printf '%s\n' "${module_args[@]}" | grep -Fxq -- '--module-microg-spoof-patch-sig'
 
+# Both native adapters are prepared together without editing the helper.
+# check_selection checks registration in the pinned extension index; the
+# helper's legacy registry must stay untouched.
+ADDITIONALS[LINEAGE_VOLD_EXFAT_TIMEOUT]=true
+prepare_lineage_vold_exfat_timeout_module "${helper_root}"
+prepare_microg_spoof_patch_module "${helper_root}"
+prepare_lineage_vold_exfat_timeout_module "${helper_root}"
+[[ "$(sha256sum "${helper_root}/lib/modules/registry.py")" == "${registry_before}" ]]
+[[ -f "${WORKDIR}/modules/lineage-vold-exfat-timeout.zip" ]]
+python3 tools/modules/check_selection.py
+declare -a combined_module_args=()
+append_enabled_module_arguments combined_module_args
+for module_name in microg-spoof-patch lineage-vold-exfat-timeout; do
+  printf '%s\n' "${combined_module_args[@]}" | grep -Fxq -- "--module-${module_name}"
+  printf '%s\n' "${combined_module_args[@]}" | grep -Fxq -- "--module-${module_name}-sig"
+done
+
 echo "microG Companion signer patch helper registration behavior passed"

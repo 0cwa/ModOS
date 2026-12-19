@@ -148,6 +148,18 @@
       "identity_encoding": "enabled-only",
       "helper_cli": true,
       "extension_adapter": "snatchlock"
+    },
+    {
+      "key": "lineage_vold_exfat_timeout",
+      "health_pending": "Hosted builds verify the original label and patch; physical exFAT insertion and mounting remain unqualified.",
+      "config": "lineage_vold_exfat_timeout",
+      "route": "helper-extension",
+      "helper_id": "lineage-vold-exfat-timeout",
+      "prepare": "prepare_lineage_vold_exfat_timeout_module",
+      "selection_field": "SELECTION_MODULE_LINEAGE_VOLD_EXFAT_TIMEOUT",
+      "identity_key": "module.lineage-vold-exfat-timeout",
+      "identity_encoding": "enabled-only",
+      "extension_adapter": "lineage-vold-exfat-timeout"
     }
   ],
   "schema_version": 1
