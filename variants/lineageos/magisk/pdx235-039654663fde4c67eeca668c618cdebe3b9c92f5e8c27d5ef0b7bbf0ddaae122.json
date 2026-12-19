@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "full": {
+    "location_ota": "https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-magisk-v31.1-039654663fde4c67eeca668c618cdebe3b9c92f5e8c27d5ef0b7bbf0ddaae122-760e605.zip",
+    "location_csig": "https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-magisk-v31.1-039654663fde4c67eeca668c618cdebe3b9c92f5e8c27d5ef0b7bbf0ddaae122-760e605.zip.csig"
+  }
+}
