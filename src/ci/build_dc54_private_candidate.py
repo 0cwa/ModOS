@@ -13,7 +13,7 @@ import zipfile
 
 from qualify_pdx235_dc54_modem import MODEM_SHA256, MODEM_SIZE, PARTITIONS, check_input, digest
 
-BASE_SHA256 = "25cbaf25732b996567c6fe52b33ad65cbb06b562d8215db566ca21ec7df64577"
+BASE_SHA256 = "518f3098f7b0bc6724756f6313a71e5812ac95f73916ab2371f828ae63b86276"
 CERT_SHA256 = "879d54c44045f2206889906f59c0004ce3506c8506b9fe61b6fa26b373945313"
 AVB_SHA256 = "a7f6fd272a397c28451c131467d51cf1097d2e44c08579dab5784cfbaa3bf2bc"
 HELPER_COMMIT = "37cb28369f31908744faedd83ec695f7883272d6"
@@ -56,7 +56,7 @@ def stage_verified_artifact(stage, ota, metadata):
 
 
 def build(source, modem, helper, stage):
-    check_input(source, BASE_SHA256, "ModOS Magisk base")
+    check_input(source, BASE_SHA256, "ModOS Nightzuku + Magisk base")
     check_input(modem, MODEM_SHA256, "Sony DC54 EU/UK modem", MODEM_SIZE)
     if run("git", "-C", helper, "rev-parse", "HEAD", capture=True).decode().strip() != HELPER_COMMIT:
         raise ValueError("Wrong guarded helper revision")
@@ -127,6 +127,7 @@ def build(source, modem, helper, stage):
         before, after = work / "base-readback", work / "candidate-readback"
         before.mkdir()
         after.mkdir()
+        unchanged_partition_hashes = {}
         for partition in (*UNCHANGED, "boot", "modem"):
             for ota, dest in ((source, before), (stage_file, after)):
                 if partition == "modem" and dest == before:
@@ -134,7 +135,9 @@ def build(source, modem, helper, stage):
                 avb("ota", "extract", "--input", ota, "--directory", dest, "--partition", partition)
             name = partition + ".img"
             if partition in UNCHANGED:
-                check_input(after / name, digest(before / name), partition)
+                original_hash = digest(before / name)
+                check_input(after / name, original_hash, partition)
+                unchanged_partition_hashes[partition] = original_hash
                 (before / name).unlink()
                 (after / name).unlink()
         check_input(after / "modem.img", MODEM_SHA256, "OTA modem readback", MODEM_SIZE)
@@ -143,12 +146,15 @@ def build(source, modem, helper, stage):
         if magisk_a != magisk_b or b"PREINITDEVICE=sda47" not in magisk_b.splitlines():
             raise ValueError("Candidate Magisk configuration changed")
         # ZIP offsets necessarily change; signed eligibility must not.
-        if eligibility(source) != eligibility(stage_file):
+        source_eligibility = eligibility(source)
+        if source_eligibility != eligibility(stage_file):
             raise ValueError("OTA installation eligibility changed")
         meta = {"scope": "public CI artifact only; no release or OTA feed", "hardware": "XQ-DC54 EU/UK",
                 "source_ota_sha256": BASE_SHA256, "ota_sha256": digest(stage_file),
                 "modem_sha256": MODEM_SHA256, "engine_commit": HELPER_COMMIT,
                 "ota_certificate_sha256": CERT_SHA256, "avb_pkmd_sha256": AVB_SHA256,
+                "nightzuku_product_sha256": unchanged_partition_hashes["product"],
+                "ota_eligibility": source_eligibility,
                 "unchanged_partitions": UNCHANGED}
         stage_verified_artifact(stage, stage_file, meta)
 

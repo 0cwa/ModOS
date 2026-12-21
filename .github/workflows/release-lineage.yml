@@ -328,7 +328,7 @@ jobs:
         shell: bash
         env:
           DC54_MODEM_URL: ${{ secrets.DC54_MODEM_HTTPS_URL }}
-          SOURCE_OTA_URL: https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-magisk-v31.1-1151ee80d0b082960acbcc831f17eb97ca3963a615852c4e35ad52d8375dedb6-fa1cf5e.zip
+          SOURCE_OTA_URL: https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-magisk-v31.1-039654663fde4c67eeca668c618cdebe3b9c92f5e8c27d5ef0b7bbf0ddaae122-760e605.zip
         run: |
           set -euo pipefail
           umask 077

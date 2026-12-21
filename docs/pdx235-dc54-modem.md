@@ -65,6 +65,15 @@ The same test passed on the published December 18 Magisk 31.1 OTA (source SHA-25
 
 ## Test-only CI artifact
 
+The candidate uses the published `20261218` Nightzuku + Magisk 31.1 OTA
+ending in `760e605.zip`, not the earlier Shizuku asset under the same tag.
+[The publication build](https://github.com/0cwa/ModOS/actions/runs/50482892278/job/155768782472)
+verified the locked Nightzuku APK inside that exact OTA. This job pins the
+carrier SHA-256 and compares its product partition with the signed candidate
+byte-for-byte, so the existing Nightzuku installation is preserved.
+The receipt includes unchanged OTA eligibility; a same-version install may
+still be rejected, and this test artifact does not override that restriction.
+
 On `qualify/dc54-eu-modem-ota`, dispatch **Patch and Release LineageOS OTA**
 with `development-profile=dc54-modem-artifact`, `release-type=build-only`,
 `signing-mode=repository`, `device-id=pdx235`, and an empty transport artifact ID.
