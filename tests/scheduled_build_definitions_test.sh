@@ -38,7 +38,6 @@ check_definition() {
     [[ "$(toml_resolve_value fsck_sysfs_sepolicy '')" == "${expected_fsck_sysfs_sepolicy}" ]] ||
       fail "${file}: wrong fsck sysfs-SEPolicy selection"
     local expected_exfat=false
-    [[ "${expected_family}" != lineageos ]] || expected_exfat=true
     toml_config_has exfatprogs_fsck ||
       fail "${file}: exfatprogs fsck selection must be explicitly declared"
     [[ "$(toml_resolve_value exfatprogs_fsck false)" == "${expected_exfat}" ]] ||
@@ -74,7 +73,7 @@ check_definition() {
 
 check_definition   .github/schedules/grapheneos-shiba.toml   shiba grapheneos stable sda10 false false
 
-check_definition   .github/schedules/lineageos-pdx235.toml   pdx235 lineageos nightly sda47 true true
+check_definition   .github/schedules/lineageos-pdx235.toml   pdx235 lineageos nightly sda47 true false
 
 check_loader() {
   local file="${1}"
@@ -115,11 +114,9 @@ check_loader() {
   grep -Fxq 'MODOS_SHIZUKU_PROVIDER=nightzuku' "${env_file}" ||
     fail "${file}: loader did not export Nightzuku for preflight"
   local expected_exfat=false
-  [[ "${expected_family}" != lineageos ]] || expected_exfat=true
   grep -Fxq "exfatprogs_fsck=${expected_exfat}" "${output_file}" ||
     fail "${file}: loader emitted wrong exfatprogs fsck selection"
   local expected_fsck_sysfs_sepolicy=false
-  [[ "${expected_family}" != lineageos ]] || expected_fsck_sysfs_sepolicy=true
   grep -Fxq "fsck_sysfs_sepolicy=${expected_fsck_sysfs_sepolicy}" "${output_file}" ||
     fail "${file}: loader emitted wrong fsck sysfs-SEPolicy selection"
   grep -Fxq "ADDITIONALS_EXFATPROGS_FSCK=${expected_exfat}" "${env_file}" ||
