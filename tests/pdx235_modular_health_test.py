@@ -97,6 +97,8 @@ class HealthAuditTests(unittest.TestCase):
         self.assertTrue(selections["microg"])
         self.assertTrue(selections["custota"])
         self.assertTrue(selections["shizuku"])
+        self.assertFalse(selections["exfatprogs_fsck"])
+        self.assertFalse(selections["fsck_sysfs_sepolicy"])
 
     def test_nightzuku_health_checks_product_manager_not_old_manager(self):
         for path, expected in (
@@ -141,8 +143,9 @@ class HealthAuditTests(unittest.TestCase):
     def test_every_enabled_module_owns_results_and_disabled_is_not_failure(self):
         ctx, fake = fake_ctx()
         selected = audit.load_config(ROOT / ".github/schedules/lineageos-pdx235.toml")
-        # Exercise MSD explicitly even when scheduled pdx235 builds disable it.
+        # Exercise optional checkers explicitly, independent of scheduled defaults.
         selected["msd"] = True
+        selected["fsck_sysfs_sepolicy"] = True
         checks = audit.inspect(ctx, selected, "rootless")
         modules = {c["module"] for c in checks}
         self.assertEqual(modules,
