@@ -1,7 +1,7 @@
 {
   "version": 2,
   "full": {
-    "location_ota": "https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-rootless-82e2c911138ceef9bfd9b898b83ea81e02a553cc1e01631fa50e0d5dff012896-760e605.zip",
-    "location_csig": "https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-rootless-82e2c911138ceef9bfd9b898b83ea81e02a553cc1e01631fa50e0d5dff012896-760e605.zip.csig"
+    "location_ota": "https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-rootless-8709d81a27dae7e98acef65abe000e68e5adbb97e7938da8069468ed59fb0d82-016bbfe.zip",
+    "location_csig": "https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-rootless-8709d81a27dae7e98acef65abe000e68e5adbb97e7938da8069468ed59fb0d82-016bbfe.zip.csig"
   }
 }
