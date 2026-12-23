@@ -26,11 +26,23 @@ ARCH = "x86_64-unknown-linux-gnu"
 SIGNER_IDENTITY = "chenxiaolong"
 SIGNATURE_NAMESPACE = "file"
 SIGNATURE_TYPE = "ssh"
-SIGNER_KEY_TYPE = "ssh-ed25519"
-SIGNER_PUBLIC_KEY = (
-    "AAAAC3NzaC1lZDI1NTE5AAAAIDOe6/tBnO7xZhAWXRj3ApUYgn+XZ0wnQiXM8B7tPgv4"
+# Old and replacement keys are both explicitly reviewed. Each release is
+# bound to exactly one key in TOOL_POLICY, not merely to either signer.
+REVIEWED_SIGNERS = (
+    (
+        'ssh-ed25519',
+        'AAAAC3NzaC1lZDI1NTE5AAAAIDOe6/tBnO7xZhAWXRj3ApUYgn+XZ0wnQiXM8B7tPgv4',
+        'SHA256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA',
+    ),
+    (
+        'ecdsa-sha2-nistp521',
+        'AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBABt85I9r6oUSJuVzyr0'
+        'QUPbPSz7L2jgZ7EGst/vdFBrGEfA8cUjuExL+UTV9JWtlM0RqRCqCVaExRa9t86OaBLyeAEl'
+        'O3RWOEGU7sxF3K9Is7e/sMdKcoBjrvfHJO8oqXPneowTMDScMREecrd/q1tnq6TLPlhOhrhs'
+        '5D1PHa84pNsi/Q==',
+        'SHA256:+rwMcdKcCOqUuef+WQTNxDr2mxVzbbCYiUChZKPV5Jc',
+    ),
 )
-SIGNER_FINGERPRINT = "SHA256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA"
 
 MAX_LOCK_BYTES = 1024 * 1024
 MAX_TRUST_BYTES = 4096
@@ -60,21 +72,24 @@ MODE = re.compile(r"0[0-7]{3}\Z")
 
 TOOL_POLICY = {
     "afsr": {
-        "version": "2.1.0",
+        "version": "2.2.0",
         "repository": "afsr",
-        "artifact_name": "afsr-2.1.0-x86_64-unknown-linux-gnu.zip",
+        "artifact_name": "afsr-2.2.0-x86_64-unknown-linux-gnu.zip",
+        "signer_fingerprint": "SHA256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA",
         "layout": {"afsr": "0755"},
     },
     "avbroot": {
-        "version": "3.39.0",
+        "version": "3.41.1",
         "repository": "avbroot",
-        "artifact_name": "avbroot-3.39.0-x86_64-unknown-linux-gnu.zip",
+        "artifact_name": "avbroot-3.41.1-x86_64-unknown-linux-gnu.zip",
+        "signer_fingerprint": "SHA256:+rwMcdKcCOqUuef+WQTNxDr2mxVzbbCYiUChZKPV5Jc",
         "layout": {"LICENSE": "0644", "README.md": "0644", "avbroot": "0755"},
     },
     "custota-tool": {
-        "version": "6.9",
+        "version": "6.13",
         "repository": "Custota",
-        "artifact_name": "custota-tool-6.9-x86_64-unknown-linux-gnu.zip",
+        "artifact_name": "custota-tool-6.13-x86_64-unknown-linux-gnu.zip",
+        "signer_fingerprint": "SHA256:+rwMcdKcCOqUuef+WQTNxDr2mxVzbbCYiUChZKPV5Jc",
         "layout": {"custota-tool": "0755"},
     },
 }
@@ -186,46 +201,50 @@ def parse_ssh_string(blob: bytes, offset: int, context: str) -> tuple[bytes, int
     return blob[offset:end], end
 
 
-def validate_trust_bytes(raw: bytes) -> str:
-    expected_line = f"{SIGNER_IDENTITY} {SIGNER_KEY_TYPE} {SIGNER_PUBLIC_KEY}\n".encode(
-        "ascii"
-    )
-    if raw != expected_line:
-        fail(
-            "trust file must contain exactly the reviewed chenxiaolong allowed-signer binding"
-        )
+def validate_trust_bytes(raw: bytes) -> frozenset[str]:
+    expected = "".join(
+        f"{SIGNER_IDENTITY} {key_type} {public_key}\n"
+        for key_type, public_key, _ in REVIEWED_SIGNERS
+    ).encode("ascii")
+    if raw != expected:
+        fail("trust file must contain exactly the reviewed chenxiaolong allowed-signer bindings")
+    fingerprints = set()
+    for expected_type, public_key, expected_fingerprint in REVIEWED_SIGNERS:
+        try:
+            blob = base64.b64decode(public_key, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            fail(f"trusted SSH key is not canonical base64: {exc}")
+        key_type, offset = parse_ssh_string(blob, 0, "trusted SSH key")
+        if key_type != expected_type.encode("ascii"):
+            fail("trusted SSH key blob type does not match its declaration")
+        if expected_type == "ssh-ed25519":
+            key, offset = parse_ssh_string(blob, offset, "trusted Ed25519 key")
+            if len(key) != 32:
+                fail("trusted Ed25519 key must contain exactly 32 key bytes")
+        elif expected_type == "ecdsa-sha2-nistp521":
+            curve, offset = parse_ssh_string(blob, offset, "trusted ECDSA curve")
+            key, offset = parse_ssh_string(blob, offset, "trusted ECDSA point")
+            if curve != b"nistp521" or len(key) != 133 or key[:1] != b"\x04":
+                fail("trusted ECDSA key must use the reviewed uncompressed P-521 point")
+        else:
+            fail("unsupported trusted SSH key type")
+        if offset != len(blob):
+            fail("trusted SSH key has trailing data")
+        fingerprint = "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode("ascii").rstrip("=")
+        if fingerprint != expected_fingerprint:
+            fail("trusted SSH key does not match the reviewed fingerprint")
+        fingerprints.add(fingerprint)
+    return frozenset(fingerprints)
 
-    try:
-        key_blob = base64.b64decode(SIGNER_PUBLIC_KEY, validate=True)
-    except (binascii.Error, ValueError) as exc:
-        fail(f"trusted SSH key is not canonical base64: {exc}")
 
-    key_type, offset = parse_ssh_string(key_blob, 0, "trusted SSH key")
-    public_key, offset = parse_ssh_string(key_blob, offset, "trusted SSH key")
-    if offset != len(key_blob):
-        fail("trusted SSH key has trailing data")
-    if key_type != SIGNER_KEY_TYPE.encode("ascii"):
-        fail("trusted SSH key blob type does not match its declaration")
-    if len(public_key) != 32:
-        fail("trusted Ed25519 public key must contain exactly 32 key bytes")
-
-    encoded_digest = (
-        base64.b64encode(hashlib.sha256(key_blob).digest()).decode("ascii").rstrip("=")
-    )
-    fingerprint = f"SHA256:{encoded_digest}"
-    if fingerprint != SIGNER_FINGERPRINT:
-        fail("trusted SSH key does not match the reviewed fingerprint")
-    return fingerprint
-
-
-def load_validated_trust(path: Path) -> tuple[str, bytes]:
+def load_validated_trust(path: Path) -> tuple[frozenset[str], bytes]:
     raw = read_regular_file(path, MAX_TRUST_BYTES, "trust file")
     return validate_trust_bytes(raw), raw
 
 
-def validate_trust(path: Path) -> str:
-    fingerprint, _ = load_validated_trust(path)
-    return fingerprint
+def validate_trust(path: Path) -> frozenset[str]:
+    fingerprints, _ = load_validated_trust(path)
+    return fingerprints
 
 
 def canonical_release_url(repository: str, version: str, artifact_name: str) -> str:
@@ -275,7 +294,7 @@ def validate_layout(value: Any, tool_id: str, policy: dict[str, Any]) -> None:
         )
 
 
-def validate_tool(raw_tool: Any, index: int, fingerprint: str) -> str:
+def validate_tool(raw_tool: Any, index: int, fingerprints: frozenset[str]) -> str:
     context = f"tools[{index}]"
     tool = require_exact_fields(raw_tool, TOOL_FIELDS, context)
     tool_id = require_string(tool["id"], f"{context}.id")
@@ -309,14 +328,17 @@ def validate_tool(raw_tool: Any, index: int, fingerprint: str) -> str:
         fail(f"tool {tool_id} has an unreviewed signer identity")
     if signature["namespace"] != SIGNATURE_NAMESPACE:
         fail(f"tool {tool_id} has an unreviewed signature namespace")
-    if signature["signer_fingerprint"] != fingerprint:
-        fail(f"tool {tool_id} signer fingerprint does not match the trust file")
+    if (
+        signature["signer_fingerprint"] != policy["signer_fingerprint"]
+        or signature["signer_fingerprint"] not in fingerprints
+    ):
+        fail(f"tool {tool_id} signer fingerprint does not match the reviewed release binding")
 
     validate_layout(tool["layout"], tool_id, policy)
     return tool_id
 
 
-def validate_lock(path: Path, fingerprint: str) -> dict[str, Any]:
+def validate_lock(path: Path, fingerprints: frozenset[str]) -> dict[str, Any]:
     raw = read_regular_file(path, MAX_LOCK_BYTES, "lock file")
     try:
         text = raw.decode("utf-8")
@@ -344,7 +366,7 @@ def validate_lock(path: Path, fingerprint: str) -> dict[str, Any]:
         fail("lock tools must be an array")
 
     tool_ids = [
-        validate_tool(tool, index, fingerprint) for index, tool in enumerate(tools)
+        validate_tool(tool, index, fingerprints) for index, tool in enumerate(tools)
     ]
     if len(tool_ids) != len(set(tool_ids)):
         fail("lock contains duplicate tool ids")

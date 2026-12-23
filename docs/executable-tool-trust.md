@@ -22,21 +22,32 @@ validated offline by `src/validate_executable_tool_lock.py`.
 
 ## Trust root
 
-The sole allowed signer is the Ed25519 key published in chenxiaolong's
-[SSH signature verification guide][signing-guide]:
+The two reviewed publisher keys are documented in the publisher's
+[SSH signature verification guide][signing-guide]. The replacement P-521
+key is bound by the publisher's
+[December 6 rotation commit](https://github.com/chenxiaolong/chenxiaolong/commit/e697a3204fd522748037e4c104e63d0a53175fe0),
+whose Git signature was verified locally using ModOS's previously trusted
+Ed25519 key. This establishes continuity rather than relying on a download
+asset's GitHub verification badge.
 
-```text
-identity: chenxiaolong
-namespace: file
-key type: ssh-ed25519
-fingerprint: SHA256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA
-```
+| Key | Reviewed fingerprint |
+| --- | --- |
+| Ed25519 | `SHA256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA` |
+| ECDSA P-521 | `SHA256:+rwMcdKcCOqUuef+WQTNxDr2mxVzbbCYiUChZKPV5Jc` |
 
-The exact allowed-signers binding is checked in at
-`trust/chenxiaolong.allowed_signers`. The validator parses the OpenSSH key blob,
-requires an Ed25519 key with exactly 32 public-key bytes, recomputes the OpenSSH
-SHA-256 fingerprint with Python's standard library, and requires every lock
-entry to name that fingerprint, identity, and namespace.
+The exact allowed-signers lines are checked in at
+`trust/chenxiaolong.allowed_signers`. The offline validator parses both
+key blobs and recomputes their fingerprints; each lock entry is bound to
+one reviewed key, not any key on the list. Runtime verification also
+checks the actual signer fingerprint reported by OpenSSH after successful
+signature verification (identity `chenxiaolong`, namespace `file`).
+
+December 23, 2026: the three downloaded release archives and detached
+signatures were independently verified. AFSR 2.2.0 uses the original
+Ed25519 signer; avbroot 3.41.1 and Custota-tool 6.13 use the replacement
+P-521 signer. Exact archive/member digests and sizes are in the canonical
+lock. These are host-tool updates; installing new privileged app modules
+and changing the guarded source-built engine are separate qualifications.
 
 ## Recorded release artifacts
 
@@ -127,9 +138,7 @@ mode requires a reviewed validator-policy update and regenerated canonical lock.
 Never fetch or replace signing keys automatically. A signer rotation requires an
 authoritative publisher statement binding the replacement key, independent
 review of that provenance, and a single-purpose change that updates the trust
-file, validator binding, and affected lock entries together. Rotation tests must
-demonstrate acceptance of the new key and rejection of the retired key, wrong
-identities, and wrong namespaces. Re-verify all retained release artifacts after
+file, validator binding, and affected lock entries together. Rotation tests must demonstrate acceptance of each artifact only under its reviewed signer, and reject signatures under a different key (including another allowed key), wrong identities, and wrong namespaces. The original signer remains pinned for retained artifacts until upstream replaces those releases. Re-verify all retained release artifacts after
 rotation; do not infer that a new key authenticates old assets without valid new
 signatures or an authoritative cross-binding.
 

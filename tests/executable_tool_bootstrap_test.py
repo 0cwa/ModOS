@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import base64
 import hashlib
 import io
 import json
@@ -77,9 +78,11 @@ class BootstrapRuntimeTest(unittest.TestCase):
         self.work = self.root / "work"
         self.key = self.root / "signing-key"
         self.other_key = self.root / "other-key"
-        for key in (self.key, self.other_key):
+        for key, algorithm in (
+            (self.key, ["ed25519"]), (self.other_key, ["ecdsa", "-b", "521"])
+        ):
             subprocess.run(
-                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
+                ["ssh-keygen", "-q", "-t", *algorithm, "-N", "", "-f", str(key)],
                 check=True,
             )
         key_parts = self.key.with_suffix(".pub").read_text().split()
@@ -97,6 +100,11 @@ class BootstrapRuntimeTest(unittest.TestCase):
             name: tool_entry(name, self.archives[name], payload)
             for name, payload in self.payloads.items()
         }
+        fingerprint = "SHA256:" + base64.b64encode(
+            hashlib.sha256(base64.b64decode(key_parts[1])).digest()
+        ).decode().rstrip("=")
+        for t in self.tools.values():
+            t["signature"]["signer_fingerprint"] = fingerprint
         self.signatures = {
             name: self.sign(self.archives[name], self.key, name)
             for name in self.archives
@@ -174,6 +182,29 @@ class BootstrapRuntimeTest(unittest.TestCase):
         self.assertEqual([item["id"] for item in report["tools"]], sorted(self.tools))
         self.assertNotIn(str(self.work), encoded)
         self.assertNotIn("https://", encoded)
+
+    def test_other_allowed_signer_must_not_satisfy_locked_fingerprint(self):
+        other_parts = self.other_key.with_suffix(".pub").read_text().split()
+        self.trust += f"tester {other_parts[0]} {other_parts[1]}\n".encode()
+        # The second signer is trusted in principle, but not for this archive.
+        mapping = dict(self.mapping)
+        mapping[self.tools["fixture-a"]["signature"]["url"]] = self.sign(
+            self.archives["fixture-a"], self.other_key, "other-allowed")
+        with self.assertRaisesRegex(BootstrapError, "signer does not match"):
+            self.bootstrapper(downloader=self.downloader(mapping)).install(
+                ["fixture-a"], self.report_path())
+
+    def test_p521_signature_accepted_only_for_its_locked_fingerprint(self):
+        parts = self.other_key.with_suffix(".pub").read_text().split()
+        self.trust += f"tester {parts[0]} {parts[1]}\n".encode()
+        self.tools["fixture-a"]["signature"]["signer_fingerprint"] = "SHA256:" + base64.b64encode(
+            hashlib.sha256(base64.b64decode(parts[1])).digest()
+        ).decode().rstrip("=")
+        mapping = dict(self.mapping)
+        mapping[self.tools["fixture-a"]["signature"]["url"]] = self.sign(
+            self.archives["fixture-a"], self.other_key, "p521-allowed")
+        self.bootstrapper(downloader=self.downloader(mapping)).install(
+            ["fixture-a"], self.report_path())
 
     def test_size_digest_and_signature_are_required_with_and_semantics(self) -> None:
         cases = []

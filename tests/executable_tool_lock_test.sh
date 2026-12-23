@@ -109,6 +109,9 @@ elif case == "signer_fingerprint_mismatch":
     tool["signature"]["signer_fingerprint"] = (
         "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
     )
+elif case == "alternate_trusted_signer":
+    # AFSR is still Ed25519-signed, so switching to the other reviewed key fails.
+    tool["signature"]["signer_fingerprint"] = tools[1]["signature"]["signer_fingerprint"]
 elif case == "symlink_layout":
     layout[0]["type"] = "symlink"
 elif case == "special_layout":
@@ -179,68 +182,66 @@ if set(data) != {"schema_version", "tools"}:
 
 expected = {
     "afsr": {
-        "version": "2.1.0",
-        "artifact": "afsr-2.1.0-x86_64-unknown-linux-gnu.zip",
-        "archive_size": 1770721,
-        "archive_sha256": "dfe37b6d1ab4f892352fc94e57b9efe7a13ff5ee618f863a8f9b49ed0d4369ad",
-        "layout": {"afsr": "0755"},
+        "version": "2.2.0",
+        "artifact": "afsr-2.2.0-x86_64-unknown-linux-gnu.zip",
+        "archive_size": 1802235,
+        "archive_sha256": "541591ebcc993d21a013ccec089e7da7114c094947cfa885967d66c610896a9c",
+        "layout": {
+            "afsr": "0755"
+        },
         "members": {
             "afsr": {
-                "size": 3840656,
-                "sha256": "6f8aae1d17e44e74812dc31943dcf45a4a94d35f25f49d950de2f9fa32014d46",
-            },
+                "size": 3901968,
+                "sha256": "498213ba7f212107a61737f6f7230d7339c761de0e099cf77bc2449ca57f4c17"
+            }
         },
-        "url": (
-            "https://github.com/chenxiaolong/afsr/releases/download/"
-            "v2.1.0/afsr-2.1.0-x86_64-unknown-linux-gnu.zip"
-        ),
+        "url": "https://github.com/chenxiaolong/afsr/releases/download/v2.2.0/afsr-2.2.0-x86_64-unknown-linux-gnu.zip",
+        "signer_fingerprint": "SHA256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA"
     },
     "avbroot": {
-        "version": "3.39.0",
-        "artifact": "avbroot-3.39.0-x86_64-unknown-linux-gnu.zip",
-        "archive_size": 4106604,
-        "archive_sha256": "13d6e4b67857c87c686e831de5609e03bb706b1e73c10397274489bfbebc99e7",
+        "version": "3.41.1",
+        "artifact": "avbroot-3.41.1-x86_64-unknown-linux-gnu.zip",
+        "archive_size": 4364766,
+        "archive_sha256": "caff9f4e0cf35a10d5df4672b2f62b406b4328846a32ea8126bf57a71e440bc4",
         "layout": {
             "LICENSE": "0644",
             "README.md": "0644",
-            "avbroot": "0755",
+            "avbroot": "0755"
         },
         "members": {
             "LICENSE": {
                 "size": 35149,
-                "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+                "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
             },
             "README.md": {
-                "size": 33214,
-                "sha256": "398f4be471f467b40e33a042b13ef3a31ac47c969672521ed86cf29da335ffe6",
+                "size": 33198,
+                "sha256": "ecb14320e58e1a80baf740e3e81b1d8b72cc6ab59275a10c458297e9002035e8"
             },
             "avbroot": {
-                "size": 10474928,
-                "sha256": "79309323de07045cc6343ff7416e33c340e524ee70cad82928b777837770a923",
-            },
+                "size": 11246896,
+                "sha256": "21abf9eed5d7b3ed3f719223cd8ff38161719d0529888c4949550353217c635a"
+            }
         },
-        "url": (
-            "https://github.com/chenxiaolong/avbroot/releases/download/"
-            "v3.39.0/avbroot-3.39.0-x86_64-unknown-linux-gnu.zip"
-        ),
+        "url": "https://github.com/chenxiaolong/avbroot/releases/download/v3.41.1/avbroot-3.41.1-x86_64-unknown-linux-gnu.zip",
+        "signer_fingerprint": "SHA256:+rwMcdKcCOqUuef+WQTNxDr2mxVzbbCYiUChZKPV5Jc"
     },
     "custota-tool": {
-        "version": "6.9",
-        "artifact": "custota-tool-6.9-x86_64-unknown-linux-gnu.zip",
-        "archive_size": 2314946,
-        "archive_sha256": "ff63f9d2a00992d0939a2d6912e5dbdc418de1a3536bb24c4fcfceb2a07ac151",
-        "layout": {"custota-tool": "0755"},
+        "version": "6.13",
+        "artifact": "custota-tool-6.13-x86_64-unknown-linux-gnu.zip",
+        "archive_size": 2427669,
+        "archive_sha256": "cc2ff6f306524df35fa83bb2d3d5157e91acdfdd7286d11650cedff9fd7b4456",
+        "layout": {
+            "custota-tool": "0755"
+        },
         "members": {
             "custota-tool": {
-                "size": 5350544,
-                "sha256": "6de8a52c17f5b56f4f1f2217a4bf43f4e12bec21abfec9f955400a5fabb60cd5",
-            },
+                "size": 5646512,
+                "sha256": "30aff746379e02cdae5fd5b98e26757a802987d04769a6019e5b5a1b9ebc3de4"
+            }
         },
-        "url": (
-            "https://github.com/chenxiaolong/Custota/releases/download/"
-            "v6.9/custota-tool-6.9-x86_64-unknown-linux-gnu.zip"
-        ),
-    },
+        "url": "https://github.com/chenxiaolong/Custota/releases/download/v6.13/custota-tool-6.13-x86_64-unknown-linux-gnu.zip",
+        "signer_fingerprint": "SHA256:+rwMcdKcCOqUuef+WQTNxDr2mxVzbbCYiUChZKPV5Jc"
+    }
 }
 
 tools = data.get("tools")
@@ -254,12 +255,11 @@ trust_lines = [
     for line in trust_path.read_text(encoding="utf-8").splitlines()
     if line.strip() and not line.lstrip().startswith("#")
 ]
-if len(trust_lines) != 1:
-    raise SystemExit("trust file must contain exactly one active signer")
+if len(trust_lines) != 2:
+    raise SystemExit("trust file must contain exactly two reviewed signer bindings")
 trust_identity = trust_lines[0].split(maxsplit=1)[0]
 
 hash_re = re.compile(r"[0-9a-f]{64}")
-fingerprint = "SHA256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA"
 for tool in tools:
     tool_id = tool["id"]
     pin = expected[tool_id]
@@ -295,7 +295,7 @@ for tool in tools:
         raise SystemExit(f"{tool_id}: wrong signature protocol")
     if signature["identity"] != trust_identity:
         raise SystemExit(f"{tool_id}: signature identity is not trust-bound")
-    if signature["signer_fingerprint"] != fingerprint:
+    if signature["signer_fingerprint"] != pin["signer_fingerprint"]:
         raise SystemExit(f"{tool_id}: signer fingerprint is not the reviewed pin")
 
     layout = tool["layout"]
@@ -349,6 +349,7 @@ test_invalid_locks_fail_closed() {
     wrong_signature_identity
     wrong_signature_namespace
     signer_fingerprint_mismatch
+    alternate_trusted_signer
     symlink_layout
     special_layout
     extra_layout_member
