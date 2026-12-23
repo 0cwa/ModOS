@@ -116,9 +116,9 @@ def check_sources(root, data, sources):
             pdx235_msd.get('kind') != 'legacy-cli' or pdx235_msd.get('target') != '_module_class':
         raise ValueError('pdx235 MSD policy route lacks its reviewed signed-module adapter')
     msd_provenance = json.loads(sources['src/msd_policy/PROVENANCE.json'])
-    if msd_provenance.get('upstream', {}).get('revision') != '93fa3264950f8359ff0f066fbfe13a4b6c7d7739' or \
-            msd_provenance.get('cargo_lock', {}).get('sha256') != '729d428a969f714df0aeef76e4c3cb90f84641f2e4e024bf5506b3b71d15b56c':
-        raise ValueError('pdx235 MSD source or Cargo.lock pin differs from reviewed v2.6')
+    if msd_provenance.get('upstream', {}).get('revision') != '83633f893455ee6cad518c849d2cf147ade5b11d' or \
+            msd_provenance.get('cargo_lock', {}).get('sha256') != 'fe356ab3b47233e24913a494643956290c2f1eaefbfc2a6f25ff4f946c99d21e':
+        raise ValueError('pdx235 MSD source or Cargo.lock pin differs from reviewed v2.9')
     if '--gadget-domain' not in sources['src/msd_pdx235.py'] or \
             'super().inject(boot_fs, ext_fs, (), compatible_sepolicy=False)' not in sources['src/msd_pdx235.py']:
         raise ValueError('pdx235 MSD adapter does not use the qualified policy and inherited payload route')

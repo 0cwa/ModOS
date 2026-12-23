@@ -88,7 +88,8 @@
         "ssh-signature"
       ],
       "trusted_signers": [
-        "ssh-ed25519-sha256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA"
+        "ssh-ed25519-sha256:Ct0HoRyrFLrnF9W+A/BKEiJmwx7yWkgaW/JvghKrboA",
+        "ssh-ecdsa-nistp521-sha256:+rwMcdKcCOqUuef+WQTNxDr2mxVzbbCYiUChZKPV5Jc"
       ],
       "digest_required": false
     },

@@ -2,7 +2,7 @@
 
 ## MSD test route
 
-The pdx235 build now has a source-built MSD v2.6 policy patch targeting the
+The pdx235 build now has a source-built MSD v2.9 policy patch targeting the
 observed `vendor_hal_usb_qti` process domain. The exact ODM compiled-policy
 proof passes; scheduled MSD remains disabled pending device testing of
 export/unexport, HAL coordination, USB recovery, and SELinux AVCs.

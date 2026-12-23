@@ -108,7 +108,7 @@ grep -Fq 'root-mode:' .github/workflows/release-lineage.yml ||
 grep -Fq 'root-mode:' .github/workflows/multi-release.yml ||
   fail "multi-device release workflow does not expose root-mode"
 
-expected_helper='f99728a69212f7408974e05bdd30c6adb809ec74'
+expected_helper='5c03d0e1d9a599546b5957a89baf99e120ea5d68'
 grep -Fq "VERSION[AVBROOT_SETUP]=\"${expected_helper}\"" src/declarations.sh ||
   fail "PixeneOS is not pinned to the reviewed microG native-library helper"
 python3 - "${expected_helper}" <<'PY'

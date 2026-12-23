@@ -6,7 +6,7 @@ and private/shared output scopes remain unsupported. The existing six-hour
 release schedule, signing keys, and executable lock are unchanged.
 
 MSD remains disabled in the scheduled pdx235 preset and manual-workflow default.
-An explicit LineageOS pdx235 selection keeps the signed v2.6 runtime payload and
+An explicit LineageOS pdx235 selection keeps the signed v2.9 runtime payload and
 uses a source-built policy tool pinned to the observed `vendor_hal_usb_qti`
 domain. The tool rejects other non-stock domains, and the adapter requires the
 helper to collect the compiled ODM policy. This is a test-OTA route; device

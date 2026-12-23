@@ -50,14 +50,14 @@ qualification](docs/build-diagnostics.md).
 
 MSD remains enabled in the GrapheneOS shiba preset and disabled in the LineageOS
 pdx235 schedule and manual defaults. An explicit pdx235 selection uses the
-reviewed MSD v2.6 payload with a source-built policy tool targeting the observed
+reviewed MSD v2.9 payload with a source-built policy tool targeting the observed
 `vendor_hal_usb_qti` domain. That policy proof does not establish working
 export/unexport or USB recovery; keep scheduled MSD off pending device
 acceptance.
 
 ## BCR selection
 
-BCR 3.11 remains enabled by default for LineageOS, including the scheduled
+BCR 3.12 remains enabled by default for LineageOS, including the scheduled
 pdx235 builds and both rootless and Magisk outputs. Manual LineageOS builds
 can turn it off with the `bcr` workflow input or
 `'ADDITIONALS[BCR]' = false` in `env.toml`. Its signed archive, verification

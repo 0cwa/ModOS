@@ -518,7 +518,7 @@ function prepare_pdx235_msd_module() {
     return 1
   fi
   git -C "${source_root}" checkout --detach \
-    93fa3264950f8359ff0f066fbfe13a4b6c7d7739 || return 1
+    83633f893455ee6cad518c849d2cf147ade5b11d || return 1
   libclang_identity="$(resolve_libclang_identity)" || return 1
   libclang_path="$(sed -n 's/^libclang_path=//p' <<<"${libclang_identity}")"
   libclang_digest="$(sed -n 's/^libclang_sha256=//p' <<<"${libclang_identity}")"

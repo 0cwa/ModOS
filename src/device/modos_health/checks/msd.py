@@ -6,7 +6,7 @@ from ..common import item, manual
 
 ID = "msd"
 
-# The pdx235 source-built v2.6 patcher targets the observed Qualcomm domain.
+# The pdx235 source-built v2.9 patcher targets the observed Qualcomm domain.
 # This process-label match does not prove that MSD works with the gadget HAL.
 _POLICY_TARGET = "vendor_hal_usb_qti"
 _SERVICE = "getprop init.svc.vendor.usbgadget-hal"
@@ -92,9 +92,9 @@ def _gadget_domain(ctx):
                     f"Multiple gadget HAL processes observed ({len(observations)}): {summary}; the active policy target is ambiguous")
     if observations[0][1] != _POLICY_TARGET:
         return item(ID, "usb-gadget-domain", "WARNING",
-                    f"Observed {summary}; differs from MSD v2.6 target {_POLICY_TARGET}. A replacement domain still requires policy and device qualification")
+                    f"Observed {summary}; differs from MSD v2.9 target {_POLICY_TARGET}. A replacement domain still requires policy and device qualification")
     return item(ID, "usb-gadget-domain", "PASS",
-                f"Observed {summary}, matching MSD v2.6's policy target; this is a process-label observation only")
+                f"Observed {summary}, matching MSD v2.9's policy target; this is a process-label observation only")
 
 
 def check(ctx):

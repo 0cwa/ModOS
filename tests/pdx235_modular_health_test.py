@@ -205,7 +205,7 @@ class HealthAuditTests(unittest.TestCase):
         )
         result = msd._gadget_domain(ctx)
         self.assertEqual(result["status"], "WARNING")
-        self.assertIn("differs from MSD v2.6 target vendor_hal_usb_qti", result["detail"])
+        self.assertIn("differs from MSD v2.9 target vendor_hal_usb_qti", result["detail"])
 
     def test_msd_su_domain_is_a_failure(self):
         ctx, fake = fake_ctx()
