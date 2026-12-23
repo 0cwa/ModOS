@@ -31,8 +31,15 @@ AFSR 2.2.0, avbroot 3.41.1 and Custota-tool 6.13, which are now proposed
 as exact authenticated host locks. The publisher's P-521 rotation was
 verified against the existing Ed25519 key; each archive remains bound
 to its actual signer. The guarded source-built engine remains unchanged.
-Custota app 6.13, MSD 2.9 and BCR 3.12 require separate helper/catalog and
-signed module qualification. The Xperia modem build-only branch is
+The consumer module sync candidate uses Custota app 6.13, MSD 2.9 and
+BCR 3.12 with helper commit `5c03d0e1d9a599546b5957a89baf99e120ea5d68`.
+Actual detached signatures were verified after authenticating the key
+rotation. MSD v2.9's signed source commit `83633f893455ee6cad518c849d2cf147ade5b11d`
+contains a byte-identical sepatch.rs to v2.6; applying the existing patch
+produced the exact same reviewed patched-source hash. Cargo.lock is
+updated to match v2.9. The optional pdx235 MSD schedule remains disabled;
+the new source-built tool needs hosted qualification and physical-device
+acceptance. The Xperia modem build-only branch is
 intentionally independent of this candidate.
 
 ## Current boundaries
@@ -46,8 +53,8 @@ intentionally independent of this candidate.
 | Guarded avbroot source engine | Signed AVB-header enforcement and expected care-map verification. | Retain the measured checks until an upstream release satisfies those same authentication and map invariants. |
 | Vendored sepatch closure | A read-only query checks the exact allow bit after policy serialization. | Replace the local delta when upstream supplies equivalent read-only validation. Retain source provenance and licenses while it is vendored. |
 
-The native contract pins helper
-`f99728a69212f7408974e05bdd30c6adb809ec74`, which updates the official microG release on top of
+The previous native contract pinned helper
+`f99728a69212f7408974e05bdd30c6adb809ec74`, which updated the official microG release on top of
 `2e342a96f2d7dcc0e7ec805392555974797dbfc7` without changing the existing optional Companion signer or native adapters. These changes descend from the repaired helper commit `b553f46a9b94fff3960617830b6072b0f8b054b5`. The intervening
 helper changes add the extension interface, native release URL, source-byte
 loading hardening, and structured locked-adapter results; legacy module argument

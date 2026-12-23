@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the reviewed MSD 2.6 compiled-policy tool for pdx235."""
+"""Build the reviewed MSD 2.9 compiled-policy tool for pdx235."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def build(
     if not (source / ".git").is_dir():
         raise BuildError("MSD source must be a real pinned git checkout")
     if run(["git", "-C", str(source), "rev-parse", "HEAD"]) != revision:
-        raise BuildError("MSD source checkout is not the reviewed v2.6 revision")
+        raise BuildError("MSD source checkout is not the reviewed v2.9 revision")
     status = run(
         ["git", "-C", str(source), "status", "--porcelain=v1", "--untracked-files=all"]
     )
@@ -83,7 +83,7 @@ def build(
     lock = source / provenance["cargo_lock"]["path"]
     policy_source = source / provenance["source"]["path"]
     if sha256(lock) != provenance["cargo_lock"]["sha256"]:
-        raise BuildError("MSD Cargo.lock differs from the reviewed v2.6 lock")
+        raise BuildError("MSD Cargo.lock differs from the reviewed v2.9 lock")
     source_hash = sha256(policy_source)
     if source_hash == provenance["source"]["sha256_before_patch"]:
         run(["git", "-C", str(source), "apply", "--unidiff-zero", "--check", str(PATCH)])

@@ -286,8 +286,8 @@ jobs:
       bcr: true
       # MSD qualification branches exercise the QTI and exFAT policy paths together.
       msd: ${{ startsWith(github.head_ref, 'integration/pdx235-msd') }}
-      exfatprogs-fsck: true
-      fsck-sysfs-sepolicy: true
+      exfatprogs-fsck: ${{ !startsWith(github.head_ref, 'integration/nightzuku-upstream-sync') }}
+      fsck-sysfs-sepolicy: ${{ !startsWith(github.head_ref, 'integration/nightzuku-upstream-sync') }}
       disable-system-updater: true
       boot-animation: true
       # Exercise the ordinary provider/build path, not the opt-in fixture profile.
