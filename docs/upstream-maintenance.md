@@ -24,6 +24,17 @@ and unsupported `su` fallback. The production fallback guard and the disabled
 pdx235 selection therefore remain necessary. Host and synthetic tests do not
 establish physical-device compatibility.
 
+## December 23, 2026 host-tool sync candidate
+
+PixeneOS main `27266e8e1fcf3e162d9695d32095df9db00ba69f` adds
+AFSR 2.2.0, avbroot 3.41.1 and Custota-tool 6.13, which are now proposed
+as exact authenticated host locks. The publisher's P-521 rotation was
+verified against the existing Ed25519 key; each archive remains bound
+to its actual signer. The guarded source-built engine remains unchanged.
+Custota app 6.13, MSD 2.9 and BCR 3.12 require separate helper/catalog and
+signed module qualification. The Xperia modem build-only branch is
+intentionally independent of this candidate.
+
 ## Current boundaries
 
 | Boundary | Local requirement | Path toward a smaller fork |

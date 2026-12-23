@@ -242,12 +242,12 @@ def verify_ssh_signature(
         result = subprocess.run(
             command,
             stdin=archive,
-            stdout=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             close_fds=True,
             pass_fds=(signature.fileno(), trust.fileno()),
             check=False,
-            env={"PATH": "/usr/bin:/bin"},
+            env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
             timeout=30,
         )
     except subprocess.TimeoutExpired:
@@ -257,3 +257,8 @@ def verify_ssh_signature(
     trust.seek(0)
     if result.returncode != 0:
         fail("OpenSSH signature verification failed")
+    # OpenSSH can accept either reviewed key in the trust file, but the
+    # actual signer must match this tool's immutable release pin.
+    actual_fingerprint = result.stdout.rstrip().rsplit(b" ", 1)[-1]
+    if actual_fingerprint != tool["signature"]["signer_fingerprint"].encode("ascii"):
+        fail("OpenSSH signature signer does not match the locked fingerprint")
