@@ -324,11 +324,21 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Verify the one-time public encryption certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cert=trust/dc54-offline-recipient.pem
+          expected=f770311f182cd3eeaa37b28edff45860b9aa6f9515638924ffd2ee504831c689
+          actual="$(openssl x509 -in "$cert" -outform DER | sha256sum | cut -d ' ' -f 1)"
+          [[ "$actual" == "$expected" ]]
+          openssl x509 -in "$cert" -noout -checkend 0
+
       - name: Stage locked inputs without publishing firmware
         shell: bash
         env:
           DC54_MODEM_URL: ${{ secrets.DC54_MODEM_HTTPS_URL }}
-          SOURCE_OTA_URL: https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-magisk-v31.1-039654663fde4c67eeca668c618cdebe3b9c92f5e8c27d5ef0b7bbf0ddaae122-760e605.zip
+          SOURCE_OTA_URL: https://github.com/0cwa/ModOS/releases/download/20261218/pdx235-20261218-magisk-v31.1-3d93ad2d0593cc2d8e24143beb6f9393523b2d89ee3946a23bc89f2c590d763b-016bbfe.zip
         run: |
           set -euo pipefail
           umask 077
@@ -365,13 +375,31 @@ jobs:
             --source "${RUNNER_TEMP}/dc54/base.zip" --modem "${RUNNER_TEMP}/dc54/modem.img" \
             --helper .dc54-guarded-helper --stage "${RUNNER_TEMP}/dc54/artifact"
 
-      - name: Retain the test-only GitHub Actions artifact
+      - name: Encrypt the offline bundle for its one-time recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          bundle="${RUNNER_TEMP}/dc54/XQ-DC54-EU-UK-custota-offline.tar"
+          encrypted="${RUNNER_TEMP}/dc54/delivery/XQ-DC54-EU-UK-custota-offline.tar.cms"
+          install -d -m 0700 "${RUNNER_TEMP}/dc54/delivery"
+          tar --format=posix -cf "$bundle" -C "${RUNNER_TEMP}/dc54/artifact" \
+            XQ-DC54-EU-UK-TEST-ONLY.zip XQ-DC54-EU-UK-TEST-ONLY.zip.csig XQ-DC72.json verification.json
+          openssl cms -encrypt -aes-256-gcm -binary -stream -outform DER \
+            -in "$bundle" -out "$encrypted" -recip trust/dc54-offline-recipient.pem \
+            -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+          test -s "$encrypted"
+          rm -f -- "$bundle"
+          cd "${RUNNER_TEMP}/dc54/delivery"
+          sha256sum XQ-DC54-EU-UK-custota-offline.tar.cms > SHA256SUMS
+
+      - name: Retain only the encrypted delivery artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: XQ-DC54-EU-UK-modem-TEST-ONLY
+          name: XQ-DC54-EU-UK-custota-ENCRYPTED
           path: |
-            ${{ runner.temp }}/dc54/artifact/XQ-DC54-EU-UK-TEST-ONLY.zip
-            ${{ runner.temp }}/dc54/artifact/verification.json
+            ${{ runner.temp }}/dc54/delivery/XQ-DC54-EU-UK-custota-offline.tar.cms
+            ${{ runner.temp }}/dc54/delivery/SHA256SUMS
           if-no-files-found: error
           retention-days: 7
           compression-level: 0

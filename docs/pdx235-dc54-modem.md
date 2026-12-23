@@ -59,40 +59,40 @@ guard. The packaging check alone is not that guard.
 
 [The guarded signer draft](https://github.com/0cwa/my-avbroot-setup/pull/22) inserts `modem` without changing the existing runtime care-map verification. It passed a real disposable-key build of the published December 11 Magisk OTA. Source and output signatures and runtime care maps verified. Readback matched the exact Sony image and the source Magisk boot configuration. The other changes were limited to boot, system and the two vbmeta images for re-signing. No Bluetooth, DSP, modemst, other identity partitions, or partition table were added.
 
-For an installable test, use the existing build-only repository signing boundary, with the reviewed raw image supplied privately and locked to the exact Sony digest above. Verify the input and final candidate against the public OTA certificate and AVB key of the normal ModOS feed; retain the result as a test-only CI artifact. Do not copy release private keys outside that boundary or upload the raw firmware to public CI. The guarded engine's hosted checks must pass before using the repository keys. Select an OTA that meets the device's ordinary timestamp/fingerprint eligibility rather than changing signed metadata to force a reinstall. The regular feed remains unchanged.
+For an installable test, use the existing build-only repository signing boundary, with the reviewed raw image supplied privately and locked to the exact Sony digest above. Verify the input and final candidate against the public OTA certificate and AVB key of the normal ModOS feed; deliver the result only in an encrypted recipient-bound bundle. Do not copy release private keys outside that boundary or upload the raw firmware to public CI. The guarded engine's hosted checks must pass before using the repository keys. Select an OTA that meets the device's ordinary timestamp/fingerprint eligibility rather than changing signed metadata to force a reinstall. The regular feed remains unchanged.
 
 The same test passed on the published December 18 Magisk 31.1 OTA (source SHA-256 `25cbaf25732b996567c6fe52b33ad65cbb06b562d8215db566ca21ec7df64577`; disposable output SHA-256 `977b3b8403e6614aae515a3fa8a7678feef7c3314a62544b5e3d1d2b6cd75c85`). Modem was the only new partition. dtbo, odm, product, system_ext, vendor, vendor_boot and vendor_dlkm were byte-identical by verified manifest hashes, and the original Magisk configuration (including preinit `sda47`) read back unchanged. The two published bases have identical embedded OTA certificate and AVB public key. These checks are packaging evidence only; no phone or release-key modem candidate was tested.
 
-## Test-only CI artifact
+## Encrypted offline Custota candidate
 
-The candidate uses the published `20261218` Nightzuku + Magisk 31.1 OTA
-ending in `760e605.zip`, not the earlier Shizuku asset under the same tag.
-[The publication build](https://github.com/0cwa/ModOS/actions/runs/50482892278/job/155768782472)
-verified the locked Nightzuku APK inside that exact OTA. This job pins the
-carrier SHA-256 and compares its product partition with the signed candidate
-byte-for-byte, so the existing Nightzuku installation is preserved.
-The receipt includes unchanged OTA eligibility; a same-version install may
-still be rejected, and this test artifact does not override that restriction.
+The candidate uses the published stock-exFAT Nightzuku + Magisk 31.1 OTA
+ending in `016bbfe.zip` (SHA-256 `ba2d4f1ad33083c01b7bd5ab11d6caf5638dd44e88057c12b9495c73677b0b78`).
+The signed payload retains the source OTA's normal eligibility metadata and
+adds only the modem partition. It does not update a shared feed.
 
-On `qualify/dc54-eu-modem-ota`, dispatch **Patch and Release LineageOS OTA**
-with `development-profile=dc54-modem-artifact`, `release-type=build-only`,
-`signing-mode=repository`, `device-id=pdx235`, and an empty transport artifact ID.
-The job does not run from a PR, push, schedule, or the default branch. The
-ordinary release and transport routes are disabled for this branch and profile.
+Configure the existing secret `DC54_MODEM_HTTPS_URL`. The output is a
+single AES-256-GCM encrypted CMS container. The **public** delivery
+certificate is pinned in `trust/dc54-offline-recipient.pem`; its separate
+one-time private decryption key belongs only to the recipient and must
+never be committed or stored as a workflow secret. This is not a new
+OTA signing identity. No plaintext firmware, keys, or metadata are
+published as artifacts or releases.
 
-Set `DC54_MODEM_HTTPS_URL` as a GitHub Actions secret: a short-lived,
-non-redirecting HTTPS URL for the reviewed 143,503,360-byte raw Sony modem.
-The input is checked against the exact locked SHA-256 before signing and is
-never separately uploaded. The normal ModOS signing material stays in the runner.
+The encrypted archive contains the signed OTA, matching verified csig,
+local-relative `XQ-DC72.json`, and the verification receipt. The shared
+ROM codename is not the factory device model.
 
-The guarded helper verifies the source and final OTA and both runtime care
-maps. The job checks the expected signer identities, rereads the modem, and
-verifies the unchanged partitions and Magisk configuration. Only one plain
-test ZIP and a verification receipt are retained as a **public Actions
-artifact** for seven days. No encryption certificate is needed. No GitHub
-release or OTA feed is updated.
+This workflow still requires manual dispatch of **Patch and Release
+LineageOS OTA** on `qualify/dc54-eu-modem-ota`, with
+`development-profile=dc54-modem-artifact`, `release-type=build-only`,
+`signing-mode=repository`, `device-id=pdx235`, and empty transport
+artifact ID. It fails before signing if the pinned public certificate is
+missing, expired, or differs from the intended recipient.
 
-Confirm XQ-DC54 EU/UK and same-variant recovery before attempting device
-qualification. A LineageOS model string is not hardware evidence. The
-normal signed eligibility metadata is unchanged; do not force an
-otherwise unsupported reinstall or flash the disposable qualification OTA.
+After download, compare the encrypted file hash with `SHA256SUMS`, then
+decrypt the bundle with the privately retained delivery key and OpenSSL.
+Only accept successful authenticated decryption. Extract the bundle into
+a local directory for Custota. Confirm the physical XQ-DC54 EU/UK and
+same-variant recovery path first; OTA signatures and packaging checks do
+not establish radio compatibility. Do not install on XQ-DC72 or force an
+unsupported reinstall.

@@ -13,12 +13,15 @@ import zipfile
 
 from qualify_pdx235_dc54_modem import MODEM_SHA256, MODEM_SIZE, PARTITIONS, check_input, digest
 
-BASE_SHA256 = "518f3098f7b0bc6724756f6313a71e5812ac95f73916ab2371f828ae63b86276"
+BASE_SHA256 = "ba2d4f1ad33083c01b7bd5ab11d6caf5638dd44e88057c12b9495c73677b0b78"
 CERT_SHA256 = "879d54c44045f2206889906f59c0004ce3506c8506b9fe61b6fa26b373945313"
 AVB_SHA256 = "a7f6fd272a397c28451c131467d51cf1097d2e44c08579dab5784cfbaa3bf2bc"
 HELPER_COMMIT = "37cb28369f31908744faedd83ec695f7883272d6"
 UNCHANGED = sorted(PARTITIONS - {"boot", "system", "vbmeta", "vbmeta_system"})
 ROOT = Path(__file__).resolve().parents[2]
+OTA_NAME = "XQ-DC54-EU-UK-TEST-ONLY.zip"
+# The shared LineageOS codename is not proof of physical hardware.
+UPDATE_INFO_NAME = "XQ-DC72.json"
 
 
 def run(*args, capture=False, env=None):
@@ -50,9 +53,18 @@ def eligibility(ota):
 
 def stage_verified_artifact(stage, ota, metadata):
     """Only call after verification; never copy input images or keys."""
+    csig = ota.with_name(ota.name + ".csig")
+    update_info = ota.parent / UPDATE_INFO_NAME
+    expected = {"version": 2, "full": {"location_ota": OTA_NAME, "location_csig": OTA_NAME + ".csig"}}
+    if ota.name != OTA_NAME or json.loads(update_info.read_text()) != expected:
+        raise ValueError("Unexpected local Custota metadata")
+    if not csig.is_file() or not csig.stat().st_size:
+        raise ValueError("Missing signed Custota metadata")
+    metadata = {**metadata, "csig_sha256": digest(csig), "update_info_sha256": digest(update_info)}
     stage.mkdir(mode=0o700, exist_ok=False)
     (stage / "verification.json").write_text(json.dumps(metadata, indent=2) + "\n")
-    ota.rename(stage / "XQ-DC54-EU-UK-TEST-ONLY.zip")
+    for path in (ota, csig, update_info):
+        path.rename(stage / path.name)
 
 
 def build(source, modem, helper, stage):
@@ -78,10 +90,10 @@ def build(source, modem, helper, stage):
         tempfile.TemporaryDirectory(prefix="dc54-bootstrap-", dir="/tmp") as tools_tmp,
     ):
         work = Path(tmp)
-        stage_file = work / "XQ-DC54-EU-UK-TEST-ONLY.zip"
+        stage_file = work / OTA_NAME
         bootstrap = Path(tools_tmp)
         run(sys.executable, ROOT / "src/bootstrap_executable_tools.py",
-            "--workdir", bootstrap, "install", "--report", bootstrap / "receipt.json", "afsr")
+            "--workdir", bootstrap, "install", "--report", bootstrap / "receipt.json", "afsr", "custota-tool")
         bootstrapped = run(sys.executable, helper / "tools/care-map/build_and_run.py",
                            "--modos-repo", ROOT, "--bootstrap-workdir", bootstrap,
                            "--build-workdir", work / "engine", "--prepare-only", capture=True)
@@ -112,8 +124,10 @@ def build(source, modem, helper, stage):
             "--verify-public-key-avb", public_key, "--verify-cert-ota", cert,
             "--sign-key-avb", avb_key, "--sign-key-ota", ota_key, "--sign-cert-ota", cert,
             "--pass-avb-env-var", "PASSPHRASE_AVB", "--pass-ota-env-var", "PASSPHRASE_OTA",
-            "--skip-custota-tool", "--patch-arg=--rootless", "--patch-arg=--clear-vbmeta-flags",
+            "--patch-arg=--rootless", "--patch-arg=--clear-vbmeta-flags",
             "--patch-arg=--add-modem", f"--patch-arg={modem}", env=signing_env)
+        run(*prefix, "custota-tool", "show-csig", "--input", stage_file.with_name(OTA_NAME + ".csig"),
+            "--cert", cert, capture=True)
         avb_key.unlink()
         ota_key.unlink()
         signing_env.clear()
@@ -149,7 +163,7 @@ def build(source, modem, helper, stage):
         source_eligibility = eligibility(source)
         if source_eligibility != eligibility(stage_file):
             raise ValueError("OTA installation eligibility changed")
-        meta = {"scope": "public CI artifact only; no release or OTA feed", "hardware": "XQ-DC54 EU/UK",
+        meta = {"scope": "private single-device offline bundle only; no release or OTA feed", "hardware": "XQ-DC54 EU/UK",
                 "source_ota_sha256": BASE_SHA256, "ota_sha256": digest(stage_file),
                 "modem_sha256": MODEM_SHA256, "engine_commit": HELPER_COMMIT,
                 "ota_certificate_sha256": CERT_SHA256, "avb_pkmd_sha256": AVB_SHA256,

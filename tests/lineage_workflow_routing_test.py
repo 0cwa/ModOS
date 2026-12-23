@@ -134,10 +134,14 @@ def main():
     private = job("dc54_modem_artifact")
     assert "contents: read" in private and "contents: write" not in private
     assert "upload-artifact" in private and "publish:" not in private
-    assert "dc54/artifact/XQ-DC54-EU-UK-TEST-ONLY.zip" in private
-    assert "dc54/artifact/verification.json" in private
-    assert "DC54_RECIPIENT" not in private
-    assert "/artifact/*" not in private
+    assert private.index("Verify the one-time public encryption certificate") < private.index("Sign and verify the sole candidate")
+    assert "XQ-DC54-EU-UK-TEST-ONLY.zip XQ-DC54-EU-UK-TEST-ONLY.zip.csig XQ-DC72.json verification.json" in private
+    assert "openssl cms -encrypt -aes-256-gcm" in private
+    upload = private[private.index("Retain only the encrypted delivery artifact"):]
+    assert "dc54/delivery/XQ-DC54-EU-UK-custota-offline.tar.cms" in upload
+    assert "dc54/delivery/SHA256SUMS" in upload
+    assert "dc54/artifact/" not in upload and "/artifact/*" not in upload
+    assert "DC54_OTA_UPLOAD_URL" not in private
     for route in routes:
         for event in ("schedule", "push", "pull_request"):
             assert not selected(route, event=event, message=SCHEDULED_RELEASE, should_build="true")

@@ -2,6 +2,7 @@
 """Exercise private-candidate rejection cases without firmware or signing secrets."""
 
 import os
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -64,17 +65,42 @@ class CandidateTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         candidate.eligibility(ota)
 
-    def test_artifact_contains_only_plain_ota_and_receipt(self):
+    def test_artifact_contains_only_ota_csig_local_json_and_receipt(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
-            ota = root / "candidate.zip"
+            ota = root / candidate.OTA_NAME
             ota.write_bytes(b"fixture ZIP")
+            csig = root / (candidate.OTA_NAME + ".csig")
+            csig.write_bytes(b"fixture CSIG")
+            update = root / candidate.UPDATE_INFO_NAME
+            update.write_text(json.dumps({"version": 2, "full": {
+                "location_ota": candidate.OTA_NAME,
+                "location_csig": candidate.OTA_NAME + ".csig",
+            }}))
             (root / "modem.img").write_bytes(b"never uploaded")
             candidate.stage_verified_artifact(root / "stage", ota, {"test": True})
             paths = sorted(p.name for p in (root / "stage").iterdir())
-            self.assertEqual(paths, ["XQ-DC54-EU-UK-TEST-ONLY.zip", "verification.json"])
-            self.assertEqual((root / "stage" / paths[0]).read_bytes(), b"fixture ZIP")
+            self.assertEqual(paths, sorted([candidate.OTA_NAME, candidate.OTA_NAME + ".csig",
+                                            candidate.UPDATE_INFO_NAME, "verification.json"]))
+            self.assertEqual((root / "stage" / candidate.OTA_NAME).read_bytes(), b"fixture ZIP")
+            receipt = json.loads((root / "stage" / "verification.json").read_text())
+            self.assertEqual(receipt["csig_sha256"], candidate.digest(root / "stage" / csig.name))
+            self.assertEqual(receipt["update_info_sha256"], candidate.digest(root / "stage" / update.name))
             self.assertFalse(ota.exists())
+
+    def test_remote_json_rejected_before_staging(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            ota = root / candidate.OTA_NAME
+            ota.write_bytes(b"fixture ZIP")
+            ota.with_name(ota.name + ".csig").write_bytes(b"fixture CSIG")
+            (root / candidate.UPDATE_INFO_NAME).write_text(json.dumps({"version": 2, "full": {
+                "location_ota": "https://example.invalid/ota.zip",
+                "location_csig": "https://example.invalid/ota.zip.csig",
+            }}))
+            with self.assertRaisesRegex(ValueError, "Unexpected local Custota metadata"):
+                candidate.stage_verified_artifact(root / "stage", ota, {})
+            self.assertFalse((root / "stage").exists())
 
     def test_wrong_modem_cannot_reach_signer(self):
         with tempfile.TemporaryDirectory() as work:
