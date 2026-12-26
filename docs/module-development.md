@@ -105,6 +105,15 @@ The OTA entry point in [util_functions.sh](../src/util_functions.sh) owns
 when these steps run and stops on failure. Keep module-specific branches
 inside the sourced files.
 
+When reconciling PixeneOS changes, check the following ModOS files for
+functions that moved out of the upstream utility script.
+
+| Build step | ModOS implementation | Focused test |
+| --- | --- | --- |
+| Helper checkout, virtual environment and locked tool bindings | [helper_environment.sh](../src/helper_environment.sh) | [Helper preflight](../tests/helper_preflight_test.sh) and [tool routing](../tests/executable_tool_routing_test.sh) |
+| Root mode, filenames and paired patch arguments | [ota_variants.sh](../src/ota_variants.sh) | [Paired outputs](../tests/root_mode_both_test.sh) |
+| Boot target, Magisk evidence and rootless image comparison | [verify_root_outputs.sh](../src/verify_root_outputs.sh) | [Boot image verification](../tests/magisk_output_verification_test.sh) |
+
 For a selectable module, update the index and the actual consumers together:
 typed configuration, workflow defaults/forwarding, acquisition and preparation,
 ROM applicability, helper arguments and output identity. Include payload,
