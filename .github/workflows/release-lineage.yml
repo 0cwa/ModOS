@@ -121,6 +121,7 @@ on:
           - none
           - care-map-pdx235
           - care-map-pdx235-lineage24
+          - dc54-modem-artifact
       signing-mode:
         description: Build-only signing identity; repository preserves existing device keys
         required: false
@@ -245,7 +246,7 @@ jobs:
     secrets: inherit
 
   manual_build:
-    if: github.event_name == 'workflow_dispatch' && inputs.release-type != 'build-only' && inputs.source-artifact-id == ''
+    if: github.event_name == 'workflow_dispatch' && inputs.release-type != 'build-only' && inputs.source-artifact-id == '' && inputs.development-profile != 'dc54-modem-artifact' && github.ref != 'refs/heads/qualify/dc54-eu-modem-ota'
     permissions:
       contents: write
     uses: ./.github/workflows/build-rom.yml
@@ -277,14 +278,14 @@ jobs:
     secrets: inherit
 
   manual_build_only:
-    if: github.event_name == 'workflow_dispatch' && inputs.release-type == 'build-only' && inputs.signing-mode != 'repository' && inputs.source-artifact-id == ''
+    if: github.event_name == 'workflow_dispatch' && inputs.release-type == 'build-only' && inputs.signing-mode != 'repository' && inputs.source-artifact-id == '' && inputs.development-profile != 'dc54-modem-artifact' && github.ref != 'refs/heads/qualify/dc54-eu-modem-ota'
     permissions:
       contents: read
     uses: ./.github/workflows/build-rom.yml
     with: *lineage-build-inputs
 
   manual_device_candidate:
-    if: github.event_name == 'workflow_dispatch' && inputs.release-type == 'build-only' && inputs.signing-mode == 'repository' && inputs.source-artifact-id == ''
+    if: github.event_name == 'workflow_dispatch' && inputs.release-type == 'build-only' && inputs.signing-mode == 'repository' && inputs.source-artifact-id == '' && inputs.development-profile != 'dc54-modem-artifact' && github.ref != 'refs/heads/qualify/dc54-eu-modem-ota'
     permissions:
       contents: read
     uses: ./.github/workflows/build-rom.yml
@@ -299,8 +300,117 @@ jobs:
       PASSPHRASE_AVB: ${{ secrets.PASSPHRASE_AVB }}
       PASSPHRASE_OTA: ${{ secrets.PASSPHRASE_OTA }}
 
+  dc54_modem_artifact:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qualify/dc54-eu-modem-ota' && inputs.development-profile == 'dc54-modem-artifact' && inputs.release-type == 'build-only' && inputs.signing-mode == 'repository' && inputs.device-id == 'pdx235' && inputs.source-artifact-id == ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout the branch-only candidate
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Checkout the qualified guarded helper
+        uses: actions/checkout@v7
+        with:
+          repository: 0cwa/my-avbroot-setup
+          ref: 37cb28369f31908744faedd83ec695f7883272d6
+          path: .dc54-guarded-helper
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Verify the one-time public encryption certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cert=trust/dc54-offline-recipient.pem
+          expected=f770311f182cd3eeaa37b28edff45860b9aa6f9515638924ffd2ee504831c689
+          actual="$(openssl x509 -in "$cert" -outform DER | sha256sum | cut -d ' ' -f 1)"
+          [[ "$actual" == "$expected" ]]
+          openssl x509 -in "$cert" -noout -checkend 0
+
+      - name: Stage locked inputs without publishing firmware
+        shell: bash
+        env:
+          DC54_MODEM_URL: ${{ secrets.DC54_MODEM_HTTPS_URL }}
+          SOURCE_OTA_URL: https://github.com/0cwa/ModOS/releases/download/20261225/pdx235-20261225-magisk-v31.1-7bf6dbfa4c5c22bae2cbea8982c7b3fb19ae528c5587686f78aa52071fe347ca-9f5f725.zip
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ "${DC54_MODEM_URL}" != https://* ]]; then
+            echo '::error::Configure DC54_MODEM_HTTPS_URL for the verified Sony image first.'
+            exit 1
+          fi
+          install -d -m 0700 "${RUNNER_TEMP}/dc54"
+          curl --silent --fail --proto '=https' --max-time 300 --max-filesize 143503360 \
+            --output "${RUNNER_TEMP}/dc54/modem.img" --url "${DC54_MODEM_URL}" || {
+            echo '::error::Could not stage the private modem image over HTTPS.'
+            exit 1
+          }
+          curl --silent --show-error --fail --location --proto '=https' --proto-redir '=https' \
+            --retry 2 --max-time 600 --output "${RUNNER_TEMP}/dc54/base.zip" --url "${SOURCE_OTA_URL}"
+
+      - name: Install locked guarded-helper Python dependencies
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check uv
+          cd .dc54-guarded-helper
+          UV_PROJECT_ENVIRONMENT="${RUNNER_TEMP}/dc54/venv" uv sync --frozen
+
+      - name: Sign and verify the sole candidate
+        env:
+          AVB_KEY: ${{ secrets.AVB_KEY }}
+          OTA_KEY: ${{ secrets.OTA_KEY }}
+          CERT_OTA: ${{ secrets.CERT_OTA }}
+          PASSPHRASE_AVB: ${{ secrets.PASSPHRASE_AVB }}
+          PASSPHRASE_OTA: ${{ secrets.PASSPHRASE_OTA }}
+        shell: bash
+        run: |
+          "${RUNNER_TEMP}/dc54/venv/bin/python" src/ci/build_dc54_private_candidate.py \
+            --source "${RUNNER_TEMP}/dc54/base.zip" --modem "${RUNNER_TEMP}/dc54/modem.img" \
+            --helper .dc54-guarded-helper --stage "${RUNNER_TEMP}/dc54/artifact"
+
+      - name: Encrypt the offline bundle for its one-time recipient
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          bundle="${RUNNER_TEMP}/dc54/XQ-DC54-EU-UK-custota-offline.tar"
+          encrypted="${RUNNER_TEMP}/dc54/delivery/XQ-DC54-EU-UK-custota-offline.tar.cms"
+          install -d -m 0700 "${RUNNER_TEMP}/dc54/delivery"
+          tar --format=posix -cf "$bundle" -C "${RUNNER_TEMP}/dc54/artifact" \
+            XQ-DC54-EU-UK-TEST-ONLY.zip XQ-DC54-EU-UK-TEST-ONLY.zip.csig XQ-DC72.json verification.json
+          openssl cms -encrypt -aes-256-gcm -binary -stream -outform DER \
+            -in "$bundle" -out "$encrypted" -recip trust/dc54-offline-recipient.pem \
+            -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+          test -s "$encrypted"
+          rm -f -- "$bundle"
+          cd "${RUNNER_TEMP}/dc54/delivery"
+          sha256sum XQ-DC54-EU-UK-custota-offline.tar.cms > SHA256SUMS
+
+      - name: Retain only the encrypted delivery artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: XQ-DC54-EU-UK-custota-ENCRYPTED
+          path: |
+            ${{ runner.temp }}/dc54/delivery/XQ-DC54-EU-UK-custota-offline.tar.cms
+            ${{ runner.temp }}/dc54/delivery/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+      - name: Remove private runner inputs
+        if: always()
+        shell: bash
+        run: rm -rf -- "${RUNNER_TEMP}/dc54"
+
   transport_plan:
-    if: github.event_name == 'workflow_dispatch' && inputs.source-artifact-id != ''
+    if: github.event_name == 'workflow_dispatch' && inputs.source-artifact-id != '' && inputs.development-profile != 'dc54-modem-artifact' && github.ref != 'refs/heads/qualify/dc54-eu-modem-ota'
     runs-on: ubuntu-latest
     permissions:
       contents: read

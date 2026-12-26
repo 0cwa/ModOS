@@ -237,6 +237,17 @@ jobs:
       - name: Test pdx235 Custota metadata preparation
         run: bash tests/pdx235_custota_metadata_test.sh
 
+      - name: Test DC54 modem payload staging with generated images
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d /tmp/dc54-modem-tools.XXXXXXXX)"
+          trap 'rm -rf -- "$work"' EXIT
+          python3 src/bootstrap_executable_tools.py --workdir "$work" \
+            install --report "$work/report.json" avbroot
+          avbroot="$(python3 src/bootstrap_executable_tools.py --workdir "$work" resolve avbroot)"
+          python3 tests/pdx235_dc54_modem_test.py --avbroot "$avbroot"
+
       - name: Run deterministic tests
         shell: bash
         env:
@@ -257,6 +268,7 @@ jobs:
           bash tests/release_existing_pair_test.sh
           bash tests/pdx235_existing_build_preflight_test.sh
           python3 tests/lineage_workflow_routing_test.py
+          python3 tests/dc54_private_candidate_test.py
           bash tests/provider_acquisition_test.sh
           bash tests/grapheneos_source_ota_test.sh
           bash tests/executable_tool_lock_test.sh
