@@ -33,9 +33,9 @@ assert [arg.arg for arg in inject.args.args] == [
 assert len(inject.args.defaults) == 1
 assert ast.unparse(inject.args.defaults[0]) == "False"
 
-util = (root / "src/util_functions.sh").read_text()
+util = (root / "src/modules/prepare.sh").read_text()
 start = util.index("function prepare_boot_animation_module()")
-end = util.index("\n# Resolve and acquire", start)
+end = util.index('\n}', start)
 registration = util[start:end]
 assert "return 0" in registration
 assert "registry.py" not in registration
@@ -49,6 +49,7 @@ assert entry["source"] == "adapters/boot_animation.py"
 assert entry["sha256"] == hashlib.sha256((root / entry["source_path"]).read_bytes()).hexdigest()
 staging = util[util.index("function prepare_adapter_extension()"):
                util.index("function prepare_boot_animation_module()")]
+util = (root / "src/util_functions.sh").read_text()
 patch = util[util.index("function patch_ota()"):
              util.index("function run_patch_helper_with_diagnostics()")]
 assert "tools/modules/build_adapter_extension.py" in staging

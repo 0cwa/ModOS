@@ -49,6 +49,15 @@ revision in the compatibility contract; the consumer validator checks pristine
 source and never rewrites it. Preserve existing legacy CLI argument order and
 catalog schema migration.
 
+Module preparation and helper argument assembly live under `src/modules/`.
+Use [prepare.sh](../src/modules/prepare.sh) for adapter staging, locked
+catalog inputs and per-module preconditions. Keep acquisition before source
+unpacking and local preconditions before argument assembly. Use
+[arguments.sh](../src/modules/arguments.sh) for the ordered CLI mapping.
+The OTA entry point in [util_functions.sh](../src/util_functions.sh) owns
+when these steps run and stops on failure. Keep module-specific branches
+inside the sourced files.
+
 For a selectable module, update the index and the actual consumers together:
 typed configuration, workflow defaults/forwarding, acquisition and preparation,
 ROM applicability, helper arguments and output identity. Include payload,

@@ -13,7 +13,10 @@ import sys
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
+ARGUMENTS = 'src/modules/arguments.sh'
+PREPARATION = 'src/modules/prepare.sh'
 SOURCES = (
+    ARGUMENTS, PREPARATION,
     'src/config_schema.sh', 'src/util_functions.sh', 'src/rom_profiles.sh',
     'src/ci/selection_variant.sh', '.github/workflows/build-rom.yml',
     'src/device/check_pdx235_modules.py',
@@ -75,8 +78,8 @@ def check_sources(root, data, sources):
     if set(keys) != typed_modules:
         raise ValueError(f'index/typed config module coverage differs: {sorted(set(keys) ^ typed_modules)}')
 
-    setup = sources['src/util_functions.sh']
-    argument_body = function_body(setup, 'append_enabled_module_arguments')
+    setup = sources[PREPARATION]
+    argument_body = function_body(sources[ARGUMENTS], 'append_enabled_module_arguments')
     actual_arguments = re.findall(r'"([a-z0-9-]+):([A-Z0-9_]+)"', argument_body)
     expected_arguments = {(m['helper_id'], m['key'].upper()) for m in modules
                           if m['route'] in {'signed-zip', 'local-adapter', 'helper-extension'}
@@ -122,14 +125,18 @@ def check_sources(root, data, sources):
     if '--gadget-domain' not in sources['src/msd_pdx235.py'] or \
             'super().inject(boot_fs, ext_fs, (), compatible_sepolicy=False)' not in sources['src/msd_pdx235.py']:
         raise ValueError('pdx235 MSD adapter does not use the qualified policy and inherited payload route')
-    if 'prepare_pdx235_msd_module' not in sources['src/util_functions.sh'] or \
-            'module-msd-pdx235' not in sources['src/util_functions.sh'] or \
+    dispatch = function_body(setup, 'prepare_enabled_adapters')
+    if 'prepare_pdx235_msd_module' not in dispatch or \
+            'module-msd-pdx235' not in argument_body or \
             'SELECTION_MSD_PDX235_POLICY_SHA256' not in sources['src/rom_profiles.sh'] or \
             'msd_pdx235_policy_sha256=${SELECTION_MSD_PDX235_POLICY_SHA256}' not in sources['src/ci/selection_variant.sh']:
         raise ValueError('pdx235 MSD helper route or selection identity is incomplete')
 
     adapter_stage = function_body(setup, 'prepare_adapter_extension')
-    patch_body = function_body(setup, 'patch_ota_with_source')
+    patch_body = function_body(sources['src/util_functions.sh'], 'patch_ota_with_source')
+    if 'prepare_enabled_adapters "${my_avbroot_setup}" || return 1' not in patch_body or \
+            'append_enabled_module_arguments args || return 1' not in patch_body:
+        raise ValueError('missing module preparation or argument dispatch')
     if 'tools/modules/build_adapter_extension.py' not in adapter_stage or \
             'prepare_adapter_extension "${my_avbroot_setup}" || return 1' not in patch_body:
         raise ValueError('missing trusted adapter extension staging boundary')
@@ -201,12 +208,12 @@ def check_sources(root, data, sources):
                     raise ValueError(f'{key}: locked catalog selection is not consumed')
             else:
                 function_body(setup, preparation)
-                if not re.search(r'! ' + re.escape(preparation) + r' "\$\{my_avbroot_setup\}"', patch_body):
+                if not re.search(r'! ' + re.escape(preparation) + r' "\$\{my_avbroot_setup\}"', dispatch):
                     raise ValueError(f'{key}: missing adapter preparation call')
             local_prepare = m.get('local_prepare')
             if local_prepare:
                 function_body(setup, local_prepare)
-                if not re.search(r'! ' + re.escape(local_prepare) + r' "\$\{my_avbroot_setup\}"', patch_body):
+                if not re.search(r'! ' + re.escape(local_prepare) + r' "\$\{my_avbroot_setup\}"', dispatch):
                     raise ValueError(f'{key}: missing local adapter preconditions')
         elif m['route'] == 'locked-bundle':
             body = function_body(setup, m['prepare'])
