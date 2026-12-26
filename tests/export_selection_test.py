@@ -53,6 +53,12 @@ class ExportTest(unittest.TestCase):
             api.reviewed_recipes([dict(key="bcr", profile="lineageos-only",
                                        recipe=dict.fromkeys(api.TARGETS, "selectable"))])
 
+    def test_recipe_cannot_override_builder_restrictions(self):
+        for key in ("microg", "microg_spoof_patch", "exfatprogs_fsck", "fsck_sysfs_sepolicy"):
+            for mode in ("selectable", "experimental", "fixed-on"):
+                with self.subTest(key=key, mode=mode), self.assertRaisesRegex(ValueError, "LineageOS"):
+                    api.reviewed_recipes([dict(key=key, recipe={"shiba": mode, "pdx235": "excluded"})])
+
     def test_fixed_module_change_requires_recipe_review(self):
         modules = {"afsr": dict(tomlKey="ADDITIONALS[AFSR]", default=False)}
         recipes = {"afsr": dict.fromkeys(api.TARGETS, "fixed-off")}

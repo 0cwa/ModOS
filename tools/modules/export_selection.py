@@ -29,9 +29,15 @@ def reviewed_recipes(entries):
         for device, mode in modes.items():
             if mode not in ("selectable", "experimental", "excluded", "fixed-on", "fixed-off"):
                 raise ValueError(f"{key}: unknown recipe eligibility for {device}")
-            if (entry.get("profile") == "lineageos-only" and TARGETS[device] != "lineageos"
-                    and mode not in ("excluded", "fixed-off")):
+            if mode in ("excluded", "fixed-off"):
+                continue
+            # A recipe can narrow the builder's supported targets, never expand them.
+            family = TARGETS[device]
+            if family != "lineageos" and (entry.get("profile") == "lineageos-only" or
+                                          key in {"microg", "microg_spoof_patch"}):
                 raise ValueError(f"{key}: recipe conflicts with LineageOS restriction")
+            if key in {"exfatprogs_fsck", "fsck_sysfs_sepolicy"} and (family, device) != ("lineageos", "pdx235"):
+                raise ValueError(f"{key}: recipe requires LineageOS pdx235")
         recipes[key] = modes
     return recipes
 
