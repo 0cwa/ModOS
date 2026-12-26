@@ -20,8 +20,7 @@ function append_enabled_module_arguments() {
   done
 
   for module in "${enabled_modules[@]}"; do
-    if [[ "${module}" == msd && "${ROM_FAMILY}" == lineageos &&
-      "${DEVICE_NAME:-}" == pdx235 ]]; then
+    if [[ "${module}" == msd ]] && pdx235_msd_requested; then
       args_ref+=("--module-msd-pdx235" "${WORKDIR}/modules/msd.zip")
     else
       args_ref+=("--module-${module}" "${WORKDIR}/modules/${module}.zip")
@@ -29,8 +28,7 @@ function append_enabled_module_arguments() {
   done
 
   for module in "${enabled_modules[@]}"; do
-    if [[ "${module}" == msd && "${ROM_FAMILY}" == lineageos &&
-      "${DEVICE_NAME:-}" == pdx235 ]]; then
+    if [[ "${module}" == msd ]] && pdx235_msd_requested; then
       args_ref+=("--module-msd-pdx235-sig" "${WORKDIR}/signatures/msd.zip.sig")
     else
       args_ref+=("--module-${module}-sig" "${WORKDIR}/signatures/${module}.zip.sig")

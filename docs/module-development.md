@@ -63,6 +63,14 @@ revision in the compatibility contract; the consumer validator checks pristine
 source and never rewrites it. Preserve existing legacy CLI argument order and
 catalog schema migration.
 
+Keep device, ROM and publication rules in [rom_profiles.sh](../src/rom_profiles.sh).
+Call the same eligibility functions during fingerprinting and preparation.
+[inputs.sh](../src/modules/inputs.sh) resolves shared payloads and checked-in
+inputs. [fingerprint.sh](../src/modules/fingerprint.sh) computes their digests
+and populates the selection fields. [selection_variant.sh](../src/ci/selection_variant.sh)
+owns their canonical order and encoding. Compare both manifests and hashes
+when moving these boundaries.
+
 Module acquisition, preparation, argument assembly and finished OTA checks
 live under `src/modules/`.
 [acquisition.sh](../src/modules/acquisition.sh) owns the dependency list,

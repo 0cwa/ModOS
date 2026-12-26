@@ -7,12 +7,8 @@
 # clean committed ModOS inputs with the digest declared by the extension index.
 function prepare_adapter_extension() {
   local helper_root="${1}"
-  local repository_root output_dir pdx235_msd_enabled=false
-  if [[ "${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
-    "${DEVICE_NAME:-}" == pdx235 ]]; then
-    pdx235_msd_enabled=true
-  fi
-  if ! module_extension_requested "${pdx235_msd_enabled}"; then
+  local repository_root output_dir
+  if ! module_extension_requested; then
     ADAPTER_EXTENSION_PATH=''
     return 0
   fi
@@ -78,14 +74,7 @@ function prepare_microg_spoof_patch_module() {
     return 0
   fi
 
-  if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
-    echo "Error: the microG Companion signer patch is supported only for LineageOS." >&2
-    return 1
-  fi
-  if [[ "${ADDITIONALS[MICROG]}" != 'true' ]]; then
-    echo "Error: the microG Companion signer patch requires ADDITIONALS[MICROG]=true." >&2
-    return 1
-  fi
+  require_microg_spoof_profile || return 1
   if ! command -v java >/dev/null 2>&1; then
     echo "Error: the microG Companion signer patch requires java to run baksmali/smali." >&2
     return 1
@@ -206,10 +195,7 @@ function prepare_fsck_sysfs_sepolicy_module() {
   if [[ "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" != 'true' ]]; then
     return 0
   fi
-  if [[ "${ROM_FAMILY}" != 'lineageos' || "${DEVICE_NAME:-}" != 'pdx235' ]]; then
-    echo "Error: fsck sysfs SELinux patching is supported only for LineageOS pdx235." >&2
-    return 1
-  fi
+  require_fsck_sysfs_profile || return 1
   repository_root="$(git rev-parse --show-toplevel)" || return 1
   if [[ ! -f src/fsck_sysfs_sepolicy.py || -L src/fsck_sysfs_sepolicy.py ]]; then
     echo "Error: the fsck sysfs SELinux adapter is missing or unsafe." >&2
@@ -233,8 +219,7 @@ function prepare_fsck_sysfs_sepolicy_module() {
 function prepare_pdx235_msd_module() {
   local source_root tool_root result patcher_path patcher_digest
   local libclang_identity libclang_path libclang_digest
-  if [[ "${ADDITIONALS[MSD]}" != true || "${ROM_FAMILY}" != lineageos ||
-    "${DEVICE_NAME:-}" != pdx235 ]]; then
+  if ! pdx235_msd_requested; then
     return 0
   fi
   source_root="${WORKDIR}/tools/msd-policy-source"
@@ -279,17 +264,7 @@ function prepare_exfatprogs_fsck_module() {
   if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" != 'true' ]]; then
     return 0
   fi
-  if [[ "${ROM_FAMILY}" != 'lineageos' || "${DEVICE_NAME:-}" != 'pdx235' ]]; then
-    echo "Error: exfatprogs fsck replacement is supported only for LineageOS pdx235." >&2
-    return 1
-  fi
-  if [[ "${OUTPUT_SCOPE:-}" != 'local-unpublished' && "${OUTPUT_SCOPE:-}" != 'published' ]]; then
-    echo "Error: exfatprogs fsck supports local-unpublished or source-verified published output only." >&2
-    return 1
-  fi
-  if [[ "${OUTPUT_SCOPE:-}" == published ]]; then
-    require_verified_exfat_source_bundle || return 1
-  fi
+  require_exfatprogs_profile || return 1
   if [[ ! -f locks/exfatprogs-termux.json || -L locks/exfatprogs-termux.json ||
     ! -f src/exfatprogs_fsck.py || -L src/exfatprogs_fsck.py ]]; then
     echo "Error: the exfatprogs lock or adapter path is missing or unsafe." >&2
@@ -357,10 +332,7 @@ function prepare_locked_catalog_modules() {
     return 1
   fi
   if [[ "${ADDITIONALS[MICROG]}" == true ]]; then
-    if [[ "${ROM_FAMILY}" != 'lineageos' ]]; then
-      echo "Error: microG is supported only for LineageOS." >&2
-      return 1
-    fi
+    require_microg_profile || return 1
     lock="${helper_root}/locks/microg-${VERSION[MICROG]}.json"
     if [[ "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ]]; then
       local cert_path
@@ -385,15 +357,7 @@ function prepare_locked_catalog_modules() {
   fi
   if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]]; then
     lock="${repository_root}/locks/exfatprogs-termux.json"
-    if [[ "${ROM_FAMILY}" != lineageos || "${DEVICE_NAME:-}" != pdx235 ]]; then
-      echo "Error: exfatprogs fsck replacement is supported only for LineageOS pdx235." >&2
-      return 1
-    fi
-    if [[ "${OUTPUT_SCOPE:-}" != local-unpublished && "${OUTPUT_SCOPE:-}" != published ]]; then
-      echo "Error: exfatprogs fsck supports local-unpublished or source-verified published output only." >&2
-      return 1
-    fi
-    [[ "${OUTPUT_SCOPE}" != published ]] || require_verified_exfat_source_bundle || return 1
+    require_exfatprogs_profile || return 1
     lock_paths+=("${lock}")
   fi
 
@@ -502,9 +466,7 @@ function prepare_enabled_adapters() {
     ! prepare_fsck_sysfs_sepolicy_module "${my_avbroot_setup}"; then
     return 1
   fi
-  if [[ "${ADDITIONALS[MSD]}" == 'true' && "${ROM_FAMILY}" == lineageos &&
-    "${DEVICE_NAME:-}" == pdx235 ]] &&
-    ! prepare_pdx235_msd_module; then
+  if pdx235_msd_requested && ! prepare_pdx235_msd_module; then
     return 1
   fi
   if [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]] &&

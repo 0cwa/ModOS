@@ -16,8 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 ARGUMENTS = 'src/modules/arguments.sh'
 PREPARATION = 'src/modules/prepare.sh'
 MAPPINGS = 'src/modules/mappings.sh'
+FINGERPRINT = 'src/modules/fingerprint.sh'
 SOURCES = (
-    MAPPINGS, 'src/modules/acquisition.sh',
+    MAPPINGS, FINGERPRINT, 'src/modules/acquisition.sh',
     ARGUMENTS, PREPARATION,
     'src/config_schema.sh', 'src/util_functions.sh', 'src/rom_profiles.sh',
     'src/ci/selection_variant.sh', '.github/workflows/build-rom.yml',
@@ -179,7 +180,7 @@ def check_sources(root, data, sources):
     dispatch = function_body(setup, 'prepare_enabled_adapters')
     if 'prepare_pdx235_msd_module' not in dispatch or \
             'module-msd-pdx235' not in argument_body or \
-            'SELECTION_MSD_PDX235_POLICY_SHA256' not in sources['src/rom_profiles.sh'] or \
+            'SELECTION_MSD_PDX235_POLICY_SHA256' not in sources[FINGERPRINT] or \
             'msd_pdx235_policy_sha256=${SELECTION_MSD_PDX235_POLICY_SHA256}' not in sources['src/ci/selection_variant.sh']:
         raise ValueError('pdx235 MSD helper route or selection identity is incomplete')
 
@@ -199,7 +200,7 @@ def check_sources(root, data, sources):
         raise ValueError('missing combined locked catalog preparation path')
 
     profiles = sources['src/rom_profiles.sh']
-    fingerprint = function_body(profiles, 'module_selection_fingerprint')
+    fingerprint = function_body(sources[FINGERPRINT], 'module_selection_fingerprint')
     if 'MODOS_FIELDS[@]' not in fingerprint or \
             '''printf -v "$field" '%s' "${ADDITIONALS[$flag]}"''' not in fingerprint:
         raise ValueError('missing generated fingerprint assignment')

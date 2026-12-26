@@ -95,7 +95,7 @@ class SelectionContractTest(unittest.TestCase):
             self.check()
 
     def test_missing_identity_assignment(self):
-        self.replace('src/rom_profiles.sh', 'printf -v "$field" ', ':')
+        self.replace(checker.FINGERPRINT, 'printf -v "$field" ', ':')
         with self.assertRaisesRegex(ValueError, 'fingerprint assignment'):
             self.check()
 
@@ -135,12 +135,12 @@ class SelectionContractTest(unittest.TestCase):
             self.check()
 
     def test_missing_extension_identity_input(self):
-        self.replace('src/rom_profiles.sh', 'tools/modules/adapter_extension.json', 'tools/modules/removed.json')
+        self.replace(checker.FINGERPRINT, 'tools/modules/adapter_extension.json', 'tools/modules/removed.json')
         with self.assertRaisesRegex(ValueError, 'adapter extension selection identity'):
             self.check()
 
     def test_missing_composition_identity_input(self):
-        self.replace('src/rom_profiles.sh', 'tools/modules/compose_locked_inputs.py', 'tools/modules/removed_composer.py')
+        self.replace(checker.FINGERPRINT, 'tools/modules/compose_locked_inputs.py', 'tools/modules/removed_composer.py')
         with self.assertRaisesRegex(ValueError, 'adapter extension selection identity'):
             self.check()
 

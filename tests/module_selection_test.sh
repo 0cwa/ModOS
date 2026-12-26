@@ -48,6 +48,11 @@ python() {
 }
 
 python3() {
+  # Exercise the real staging decision. Only the builder needs a helper checkout.
+  if [[ "${1:-}" == tools/modules/build_adapter_extension.py ]]; then
+    printf '%s/adapter-extension.toml\n' "${!#}"
+    return 0
+  fi
   if [[ "${1:-}" == src/exfatprogs_fsck.py && "${2:-}" == verify-package ]]; then
     return 0
   fi
@@ -63,23 +68,6 @@ verify_checked_in_locked_input() {
 patch_authenticated_grapheneos_source() {
   patch_ota_with_source "${1}" "${WORKDIR}/extracted/avb_pkmd.bin" \
     "${WORKDIR}/extracted/ota/META-INF/com/android/otacert"
-}
-
-# Capture extension routing here; the dedicated builder tests exercise the
-# real clean-commit staging boundary separately.
-prepare_adapter_extension() {
-  if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == true ||
-    "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" == true ||
-    "${ADDITIONALS[SHIZUKU]}" == true ||
-    "${ADDITIONALS[SNATCHLOCK]}" == true ||
-    "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == true ||
-    "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ||
-    ("${ADDITIONALS[MSD]}" == true && "${ROM_FAMILY}" == lineageos &&
-      "${DEVICE_NAME}" == pdx235) ]]; then
-    ADAPTER_EXTENSION_PATH="${WORKDIR}/adapter-extension/adapter-extension.toml"
-  else
-    ADAPTER_EXTENSION_PATH=''
-  fi
 }
 
 prepare_pdx235_msd_module() {
@@ -510,6 +498,7 @@ test_pdx235_msd_uses_the_signed_adapter_and_odm_collection() (
   [[ "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" == true ]] ||
     fail 'pdx235 MSD compatible policy collection'
   run_patch
+  assert_pair --adapter-extension "${WORKDIR}/adapter-extension/adapter-extension.toml" "pdx235 MSD extension"
   assert_contains '--module-msd-pdx235' 'pdx235 MSD module option'
   assert_contains '--module-msd-pdx235-sig' 'pdx235 MSD signature option'
   assert_not_contains '--module-msd' 'pdx235 must not invoke stock MSD policy patching'
@@ -534,6 +523,7 @@ test_microg_spoof_patch_module_is_optional() {
   prepare_microg_spoof_patch_module() { :; }
 
   run_patch
+  assert_pair --adapter-extension "${WORKDIR}/adapter-extension/adapter-extension.toml" "Companion extension"
   assert_pair     "--module-microg-spoof-patch"     "${WORKDIR}/modules/microg-spoof-patch.zip"     "microg spoof patch"
   assert_pair     "--module-microg-spoof-patch-sig"     "${WORKDIR}/signatures/microg-spoof-patch.zip.sig"     "microg spoof patch"
 }
