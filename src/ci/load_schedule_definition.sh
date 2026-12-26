@@ -11,7 +11,9 @@ set -euo pipefail
   exit 1
 }
 
-source src/util_functions.sh
+source src/declarations.sh
+source src/config_loader.sh
+source src/rom_profiles.sh
 check_toml_env "${SCHEDULE_DEFINITION}"
 
 required=(

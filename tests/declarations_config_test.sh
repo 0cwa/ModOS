@@ -98,4 +98,13 @@ for variant in official nightzuku; do
   [[ "$actual" == "$variant" ]] || fail "hosted provider $variant became $actual"
 done
 
+# Callers that check source's return value suppress Bash errexit inside it.
+if bash -ec '
+  source src/config_schema.sh
+  config_schema_default() { return 23; }
+  source src/declarations.sh || exit 1
+'; then
+  fail "a failed schema default was silently accepted"
+fi
+
 echo "declarations configuration tests passed"

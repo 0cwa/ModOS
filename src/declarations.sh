@@ -17,17 +17,7 @@ _declarations_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 source "${_declarations_source_dir}/config_schema.sh" || return 1
 source "${_declarations_source_dir}/logger.sh"
 
-if [[ ! ${DECLARATION_CALLER_CAPTURED+x} ]]; then
-  # Capture explicitly supplied caller values before declaration defaults are
-  # installed. Nested sources include this file again; they must not turn
-  # declaration defaults into apparent caller overrides.
-  for _canonical in "${CONFIG_SCHEMA_KEYS[@]}"; do
-    config_schema_caller_supplied "${_canonical}" &&
-      DECLARATION_CALLER_PRESENT[${_canonical}]=true
-  done
-  unset _canonical
-  DECLARATION_CALLER_CAPTURED=true
-fi
+config_schema_capture_caller
 
 # Build Specifications
 ARCH="x86_64-unknown-linux-gnu" # for Linux
@@ -37,54 +27,7 @@ ARCH="x86_64-unknown-linux-gnu" # for Linux
 # Initial setup environment variables
 CLEANUP="${CLEANUP:-'false'}"                # Clean up after the script finishes
 
-function _declarations_apply_schema_defaults() {
-  local canonical destination destination_kind destination_key policy
-  local caller_value current_value default_value
-
-  for canonical in "${CONFIG_SCHEMA_KEYS[@]}"; do
-    policy="${CONFIG_SCHEMA_DECLARATION_POLICY[${canonical}]}"
-    [[ "${policy}" != workflow-owned ]] || continue
-
-    destination="${CONFIG_SCHEMA_SHELL_DESTINATION[${canonical}]}"
-    destination_kind="${CONFIG_SCHEMA_SHELL_DESTINATION_KIND[${canonical}]}"
-    destination_key="${CONFIG_SCHEMA_SHELL_DESTINATION_KEY[${canonical}]}"
-    default_value="$(config_schema_default "${canonical}")"
-    caller_value=''
-    if [[ -n "${CONFIG_SCHEMA_CALLER_DESTINATION[${canonical}]}" ]]; then
-      caller_value="$(config_schema_caller_value "${canonical}")"
-    fi
-
-    case "${destination_kind}:${policy}" in
-      scalar:caller-or-default)
-        if [[ -v "${destination}" ]]; then
-          current_value="${!destination}"
-        else
-          current_value=''
-        fi
-        printf -v "${destination}" '%s' "${current_value:-${caller_value:-${default_value}}}"
-        ;;
-      array:caller-or-default)
-        local -n destination_ref="${destination}"
-        destination_ref[${destination_key}]="${caller_value:-${default_value}}"
-        ;;
-      array:existing-or-default)
-        local -n destination_ref="${destination}"
-        destination_ref[${destination_key}]="${destination_ref[${destination_key}]:-${default_value}}"
-        ;;
-      array:caller-or-existing-or-default)
-        local -n destination_ref="${destination}"
-        destination_ref[${destination_key}]="${caller_value:-${destination_ref[${destination_key}]:-${default_value}}}"
-        ;;
-      *)
-        echo "Error: unsupported declaration policy for ${canonical}." >&2
-        return 1
-        ;;
-    esac
-  done
-}
-
-_declarations_apply_schema_defaults
-unset -f _declarations_apply_schema_defaults
+config_schema_apply_defaults || return 1
 
 MODULE_SELECTION_FINGERPRINT="${MODULE_SELECTION_FINGERPRINT:-}"
 RESOLVED_ROOT_MODE="${RESOLVED_ROOT_MODE:-}"
