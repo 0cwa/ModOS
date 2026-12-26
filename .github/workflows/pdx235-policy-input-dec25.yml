@@ -139,7 +139,8 @@ jobs:
                   for path in changes[category]:
                       print(f"Policy input {category}: {partition}/{path}")
           rule = re.compile(r'^allow\s+(\S+)\s+(\S+):(\S+)\s+(\{[^}]+\}|\S+);$')
-          permissive = re.compile(r'^permissive\s+(\S+);
+          permissive = re.compile(r'^permissive\s+(\S+);$')
+          domain_attr = re.compile(r'^typeattribute\s+(\S+)\s+([^;]+);$')
           def summary(path):
               rules, domains, domain_types, conditional = set(), set(), set(), 0
               for line in path.read_text().splitlines():
@@ -217,143 +218,6 @@ jobs:
                   "added_tuples_by_class": dict(by_class),
                   "added_tuples_by_source_group": dict(by_source),
                   "added_tuples_by_source_and_class": dict(by_source_class),
-                  "limitations": "Compiled ODM parser-derived unconditional allow tuples only; excludes conditional and extended permissions; name heuristic incomplete; no init selection, runtime or DMA verdict."
-              }
-              print(json.dumps(result, indent=2, sort_keys=True))
-              (work / "semantic-summary.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
-          PY
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pdx235-policy-input-comparison-dec25
-          path: |
-            ${{ github.workspace }}/policy-qualification/comparison.json
-            ${{ github.workspace }}/policy-qualification/tool-receipt.json
-            ${{ github.workspace }}/policy-qualification/input.sha256
-            ${{ github.workspace }}/policy-qualification/provenance.json
-            ${{ github.workspace }}/policy-qualification/semantic-summary.json
-          if-no-files-found: error
-          retention-days: 7
-)
-          domain_attr = re.compile(r'^typeattribute\s+(\S+)\s+([^;]+);
-          def summary(path):
-              rules, domains, conditional = set(), set(), 0
-              for line in path.read_text().splitlines():
-                  if match := permissive.fullmatch(line.strip()):
-                      domains.add(match[1])
-                  if match := rule.fullmatch(line):
-                      perms = match[4].strip("{} ").split()
-                      rules.update((match[1], match[2], match[3], perm) for perm in perms)
-                  elif rule.fullmatch(line.strip()):
-                      conditional += 1
-              if not rules:
-                  raise SystemExit("No unconditional AV allow statements parsed; not a valid zero")
-              return rules, domains, conditional
-          def radio_named(grant):
-              return bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", grant[0] + " " + grant[1], re.I))
-          with tempfile.TemporaryDirectory(prefix="modos-policy-semantic-") as tmp:
-              summaries = {}
-              for flavor in ("source", "rootless"):
-                  _, tree = extract_tree(work, work / (flavor + ".zip"), "odm", Path(tmp) / flavor)
-                  policy = tree / "etc/selinux/precompiled_sepolicy"
-                  assert sha256(policy) == report["policy_input_sha256"][flavor]["odm"]["precompiled_sepolicy"]
-                  conf = Path(tmp) / (flavor + ".conf")
-                  subprocess.run([str(work / "read-policy"), str(policy), str(conf)], check=True)
-                  summaries[flavor] = summary(conf)
-              source, candidate = [summaries[f] for f in ("source", "rootless")]
-              added, removed = candidate[0] - source[0], source[0] - candidate[0]
-              def custota_endpoint(grant):
-                  return any(part.startswith("custota") for part in grant[:2])
-              def matches_cloned_untrusted_app(grant):
-                  if "custota_app" not in grant[:2]:
-                      return False
-                  mapped = tuple("untrusted_app" if part == "custota_app" else part for part in grant[:2]) + grant[2:]
-                  return mapped in source[0]
-              result = {
-                  "parser_sha256": sha256(work / "read-policy"),
-                  "source_permissive_count": len(source[1]),
-                  "candidate_permissive_count": len(candidate[1]),
-                  "added_permissive_count": len(candidate[1] - source[1]),
-                  "removed_permissive_count": len(source[1] - candidate[1]),
-                  "unconditional_allow_permission_tuples_added": len(added),
-                  "unconditional_allow_permission_tuples_removed": len(removed),
-                  "source_conditional_allow_statements_not_compared": source[2],
-                  "candidate_conditional_allow_statements_not_compared": candidate[2],
-                  "radio_named_permission_tuples_added": sum(radio_named(grant) for grant in added),
-                  "radio_named_permission_tuples_removed": sum(radio_named(grant) for grant in removed),
-                  "added_tuples_with_custota_endpoint": sum(custota_endpoint(grant) for grant in added),
-                  "added_tuples_matching_untrusted_app_template": sum(matches_cloned_untrusted_app(grant) for grant in added),
-                  "radio_named_added_with_custota_endpoint": sum(radio_named(grant) and custota_endpoint(grant) for grant in added),
-                  "radio_named_added_matching_untrusted_app_template": sum(radio_named(grant) and matches_cloned_untrusted_app(grant) for grant in added),
-                  "source_radio_named_permissive_types": sum(bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", name, re.I)) for name in source[1]),
-                  "candidate_radio_named_permissive_types": sum(bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", name, re.I)) for name in candidate[1]),
-                  "limitations": "Compiled ODM parser-derived unconditional allow tuples only; excludes conditional and extended permissions; name heuristic incomplete; no init selection, runtime or DMA verdict."
-              }
-              print(json.dumps(result, indent=2, sort_keys=True))
-              (work / "semantic-summary.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
-          PY
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pdx235-policy-input-comparison-dec25
-          path: |
-            ${{ github.workspace }}/policy-qualification/comparison.json
-            ${{ github.workspace }}/policy-qualification/tool-receipt.json
-            ${{ github.workspace }}/policy-qualification/input.sha256
-            ${{ github.workspace }}/policy-qualification/provenance.json
-            ${{ github.workspace }}/policy-qualification/semantic-summary.json
-          if-no-files-found: error
-          retention-days: 7
-)
-          def summary(path):
-              rules, domains, conditional = set(), set(), 0
-              for line in path.read_text().splitlines():
-                  if match := permissive.fullmatch(line.strip()):
-                      domains.add(match[1])
-                  if match := rule.fullmatch(line):
-                      perms = match[4].strip("{} ").split()
-                      rules.update((match[1], match[2], match[3], perm) for perm in perms)
-                  elif rule.fullmatch(line.strip()):
-                      conditional += 1
-              if not rules:
-                  raise SystemExit("No unconditional AV allow statements parsed; not a valid zero")
-              return rules, domains, conditional
-          def radio_named(grant):
-              return bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", grant[0] + " " + grant[1], re.I))
-          with tempfile.TemporaryDirectory(prefix="modos-policy-semantic-") as tmp:
-              summaries = {}
-              for flavor in ("source", "rootless"):
-                  _, tree = extract_tree(work, work / (flavor + ".zip"), "odm", Path(tmp) / flavor)
-                  policy = tree / "etc/selinux/precompiled_sepolicy"
-                  assert sha256(policy) == report["policy_input_sha256"][flavor]["odm"]["precompiled_sepolicy"]
-                  conf = Path(tmp) / (flavor + ".conf")
-                  subprocess.run([str(work / "read-policy"), str(policy), str(conf)], check=True)
-                  summaries[flavor] = summary(conf)
-              source, candidate = [summaries[f] for f in ("source", "rootless")]
-              added, removed = candidate[0] - source[0], source[0] - candidate[0]
-              def custota_endpoint(grant):
-                  return any(part.startswith("custota") for part in grant[:2])
-              def matches_cloned_untrusted_app(grant):
-                  if "custota_app" not in grant[:2]:
-                      return False
-                  mapped = tuple("untrusted_app" if part == "custota_app" else part for part in grant[:2]) + grant[2:]
-                  return mapped in source[0]
-              result = {
-                  "parser_sha256": sha256(work / "read-policy"),
-                  "source_permissive_count": len(source[1]),
-                  "candidate_permissive_count": len(candidate[1]),
-                  "added_permissive_count": len(candidate[1] - source[1]),
-                  "removed_permissive_count": len(source[1] - candidate[1]),
-                  "unconditional_allow_permission_tuples_added": len(added),
-                  "unconditional_allow_permission_tuples_removed": len(removed),
-                  "source_conditional_allow_statements_not_compared": source[2],
-                  "candidate_conditional_allow_statements_not_compared": candidate[2],
-                  "radio_named_permission_tuples_added": sum(radio_named(grant) for grant in added),
-                  "radio_named_permission_tuples_removed": sum(radio_named(grant) for grant in removed),
-                  "added_tuples_with_custota_endpoint": sum(custota_endpoint(grant) for grant in added),
-                  "added_tuples_matching_untrusted_app_template": sum(matches_cloned_untrusted_app(grant) for grant in added),
-                  "radio_named_added_with_custota_endpoint": sum(radio_named(grant) and custota_endpoint(grant) for grant in added),
-                  "radio_named_added_matching_untrusted_app_template": sum(radio_named(grant) and matches_cloned_untrusted_app(grant) for grant in added),
-                  "source_radio_named_permissive_types": sum(bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", name, re.I)) for name in source[1]),
-                  "candidate_radio_named_permissive_types": sum(bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", name, re.I)) for name in candidate[1]),
                   "limitations": "Compiled ODM parser-derived unconditional allow tuples only; excludes conditional and extended permissions; name heuristic incomplete; no init selection, runtime or DMA verdict."
               }
               print(json.dumps(result, indent=2, sort_keys=True))
