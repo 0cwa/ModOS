@@ -63,7 +63,8 @@ revision in the compatibility contract; the consumer validator checks pristine
 source and never rewrites it. Preserve existing legacy CLI argument order and
 catalog schema migration.
 
-Module acquisition, preparation and argument assembly live under `src/modules/`.
+Module acquisition, preparation, argument assembly and finished OTA checks
+live under `src/modules/`.
 [acquisition.sh](../src/modules/acquisition.sh) owns the dependency list,
 enablement flags, signed ZIP and helper URLs, and download order. Bootstrap
 the locked host tools as a batch before requesting module archives. Magisk
@@ -74,6 +75,10 @@ Use [prepare.sh](../src/modules/prepare.sh) for adapter staging, locked
 catalog inputs and per-module preconditions. Keep acquisition before source
 unpacking and local preconditions before argument assembly. Use
 [arguments.sh](../src/modules/arguments.sh) for CLI argument assembly.
+Register finished image checks in [verify.sh](../src/modules/verify.sh).
+Use `_module_output_paths` to inspect both rootless and Magisk outputs in
+paired builds. Run each check only when its module is selected and return
+failure before Custota sidecars are generated if any output fails.
 The OTA entry point in [util_functions.sh](../src/util_functions.sh) owns
 when these steps run and stops on failure. Keep module-specific branches
 inside the sourced files.
