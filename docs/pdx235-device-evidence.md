@@ -131,3 +131,52 @@ are **not** proof of module functionality, dm-verity/care-map semantics,
 Android version acceptance or OTA persistence. Continue using the separate
 collector for privileged runtime evidence when needed, and review any collected
 device logs before sharing.
+
+
+## Radio isolation baseline (opt-in)
+
+The Xperia device configuration selects Qualcomm SMMU support and Sony/Qualcomm vendor SELinux policy. The upstream [kernel configuration](https://github.com/LineageOS/android_kernel_sony_sm6375/blob/lineage-24.0/arch/arm64/configs/vendor/holi-qgki_defconfig), [board configuration](https://github.com/LineageOS/android_device_sony_sm6375-common/blob/lineage-24.0/BoardConfigCommon.mk), and [HAL manifest](https://github.com/LineageOS/android_device_sony_sm6375-common/blob/lineage-24.0/manifest.xml) establish source intent, not the effective hardware topology on the signed OTA. The OTA patcher cannot independently change proprietary firmware memory protection guarantees.
+
+Use the existing modular audit with `--radio-baseline` over an already authorized USB ADB connection, with wireless debugging disabled. Keep the output private. It records only whether an IOMMU inventory is visible, not names, locations, raw diagnostics or radio traffic. Inconclusive results stay warnings; a nonempty listing is **not** evidence that the radio is isolated. The existing enforcing and same-boot checks remain independent. Record exact installed signed-OTA identity and runtime/firmware version separately with the documented evidence process.
+
+Next qualification steps, kept separate from release changes:
+
+1. Compare exact authenticated Lineage source OTA and ModOS outputs for relevant boot/vendor/ODM artifacts and effective compiled SELinux policy. Establish which component owns each isolation boundary; use AOSP policy compatibility and neverallow checks. Require absence of newly permissive domains and unnecessary new privileges. Do not infer the effective policy from one source file or a successful boot.
+2. Review kernel configuration and hardware-enforced DMA and shared-memory ownership against source pinned to the exact device build. Classify modem, Wi-Fi, Bluetooth and remote processors separately; do not claim independent isolation where the necessary implementation or firmware evidence is unavailable.
+3. Prepare one narrowly scoped hardening change at a time (e.g. restriction of unnecessary diagnostic functionality after dependency review). Use an isolated build-only candidate, enforcing SELinux, AVB verification, normal functional tests with cellular/IMS, SIM/eSIM, Wi-Fi, Bluetooth, suspend, cold boot, and the next OTA. Preserve documented recovery paths. No generic IOMMU switch or wholesale vendor policy rewrite.
+4. Qualify rootless and Magisk outputs independently; keep Pixel/GrapheneOS unchanged. Do not promote based only on host-side tests or on the baseline inventory.
+
+No new policy, firmware or kernel changes are enabled by this audit.
+
+## Source-built production variant qualification
+
+The modular audit now reports build type and debuggability from read-only runtime
+properties. A matching `user` and non-debuggable report is a property observation,
+not proof of a genuine source-built production variant. Development builds are
+warnings rather than failures because the current upstream Lineage source OTA is
+a development variant. Do not change properties in the OTA to simulate a user build.
+
+For a production variant, use the device's [Lineage product definition](https://github.com/LineageOS/android_device_sony_pdx235/blob/0559de69466e1e9af69b121985f592c4f4609283/AndroidProducts.mk)
+and Android's [build variant documentation](https://source.android.com/docs/setup/build/building).
+Pin the exact upstream build manifest, vendor inputs, toolchain and source changes.
+Keep the development and user build outputs separately identified and compare their
+compiled policies and enabled components. Validate AVB, OTA signer continuity and
+ordinary functionality before any publication. No source build has been qualified here.
+
+The existing [MSD final-output policy verifier](../src/ci/qualify_pdx235_msd_output_policy.py)
+provides the partition extraction and precompiled policy hash-sidecar check pattern.
+For radio qualification, use it as an extraction reference and compare source and
+rootless/Magisk candidates separately, requiring independently authenticated source
+and verified output identities before interpreting differences. Android init can
+compile policy from partition CIL when precompiled hash sidecars do not match;
+see [AOSP policy building](https://source.android.com/docs/security/features/selinux/build).
+Do not treat matching precompiled hashes alone as runtime policy evidence; perform
+normal source policy compatibility checks, no newly permissive domains, and
+functional device qualification before a separately reviewed policy change.
+
+[RestlessOS](https://github.com/RestlessOS/RestlessOS) explicitly describes the
+low-level GrapheneOS USB protection as Pixel-specific. Xperia's QTI USB port and
+USB gadget services are separate; an existing USB settings toggle alone does not
+establish controller-level data isolation. Test lock/unlock, reconnect, charging,
+known permitted data sessions, and no data while restricted on a physical candidate.
+No device controls are changed by this audit.

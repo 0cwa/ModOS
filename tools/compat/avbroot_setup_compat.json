@@ -2,7 +2,7 @@
   "compatibility_version": 2,
   "report_binding": "verified-output-sha256-v1",
   "repository": "https://github.com/0cwa/my-avbroot-setup",
-  "revision": "87ff6291e9800efdaa8db1d291d6b75d36e9a01f",
+  "revision": "cb1e3eec40aff7ab8c37ad72b721dd870b70c5cd",
   "targets": {
     "patch.py": {
       "sha256": "5144d83047e87a80bad5e383ab924e87d368f4c8f1ce6d44d7f15a282ec15f6e"

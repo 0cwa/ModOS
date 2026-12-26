@@ -372,7 +372,9 @@ helper supplies the reviewed microG `v0.3.19.252432` lock and adapter: Services
 (`com.android.vending`, versionCode `85222538`). This update retains the Android 17 native-library loading fix and includes
 [upstream security fixes](https://github.com/microg/GmsCore/releases/tag/v0.3.19.252432).
 The scheduled ModOS Companion remains on its existing owner-signed artifact;
-only official Services is updated for that profile.
+only official Services is updated for that profile. A separately built and
+verified 0.3.19 Companion signed with the existing owner key is needed to
+update that package without breaking installed signer continuity.
 
 Before OTA unpacking, the helper's generic locked-artifact path verifies exact
 size, SHA-256, package/version identity, and the official microG APK signer.

@@ -4,7 +4,7 @@ set -euo pipefail
 source src/declarations.sh
 source src/rom_profiles.sh
 reject() { if "$@"; then echo "Unexpected acceptance: $*" >&2; exit 1; fi; }
-repair=87ff6291e9800efdaa8db1d291d6b75d36e9a01f
+repair=cb1e3eec40aff7ab8c37ad72b721dd870b70c5cd
 previous_repair=5c03d0e1d9a599546b5957a89baf99e120ea5d68
 for mode in rootless both; do
   require_pdx235_repaired_helper lineageos pdx235 "${mode}" "${repair}"

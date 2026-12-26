@@ -10,7 +10,7 @@ grep -Fq "Remove superseded release assets" .github/workflows/build-rom.yml || f
 grep -Fq 'MODULE_SELECTION_FINGERPRINT' src/ci/remove_superseded_assets.sh || fail "asset cleanup is not selection-aware"
 grep -Fq 'VERSION[BCR]="${VERSION[BCR]:-3.12}"' src/declarations.sh || fail "BCR pin is not 3.12"
 grep -Fq 'VERSION[CUSTOTA]="${VERSION[CUSTOTA]:-6.13}"' src/declarations.sh || fail "Custota pin is not 6.13"
-grep -Fq 'VERSION[AVBROOT_SETUP]="87ff6291e9800efdaa8db1d291d6b75d36e9a01f"' src/declarations.sh || fail "maintained helper pin is unexpected"
+grep -Fq 'VERSION[AVBROOT_SETUP]="cb1e3eec40aff7ab8c37ad72b721dd870b70c5cd"' src/declarations.sh || fail "maintained helper pin is unexpected"
 grep -Fq '"version": "2.2.0"' locks/executable-tools-v1.json || fail "AFSR 2.2 lock entry is missing"
 grep -Fq "topjohnwu/Magisk" src/config_schema.sh || fail "official Magisk default is missing"
 grep -Fq "VERSION array MAGISK MAGISK_VERSION v31.1" src/config_schema.sh || fail "Magisk v31.1 compatibility pin is missing"
