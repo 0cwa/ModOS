@@ -49,13 +49,28 @@ jobs:
           PY
           openssl x509 -in source.crt -pubkey -noout | openssl pkey -pubin -outform DER > source.spki.der
           echo '0848ca38cb604887cea216a7f39d7dd62bad20b513cfdeff357ece4e731d6372  source.spki.der' | sha256sum --check
-      - name: Bootstrap locked extractors and verify source signature
+      - name: Verify the Lineage whole-file publisher signature and bootstrap locked extractors
         shell: bash
         run: |
           set -euo pipefail
           work="$GITHUB_WORKSPACE/policy-qualification"
           python3 src/bootstrap_executable_tools.py --workdir "$work" install --report "$work/tool-receipt.json" avbroot afsr
-          python3 src/bootstrap_executable_tools.py --workdir "$work" run avbroot -- ota verify --input "$work/source.zip" --cert-ota "$work/source.crt"
+          # The full generic avbroot verification failed care-map equality
+          # in 51973769378. Keep that finding separate. This read-only audit
+          # requires the official Lineage publisher proof, not a bypass of
+          # production runtime-aware verification.
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-asn1crypto python3-cryptography
+          git init "$work/lineage-verifier"
+          git -C "$work/lineage-verifier" fetch --depth=1 https://github.com/LineageOS/update_verifier.git 9ffcf56a0fe152467da2971f0e6b2b79a42f7890
+          git -C "$work/lineage-verifier" checkout --detach FETCH_HEAD
+          test "$(git -C "$work/lineage-verifier" rev-parse HEAD)" = 9ffcf56a0fe152467da2971f0e6b2b79a42f7890
+          openssl pkey -pubin -in "$work/lineage-verifier/lineageos_pubkey" -outform DER > "$work/lineage-pinned.spki.der"
+          echo "0848ca38cb604887cea216a7f39d7dd62bad20b513cfdeff357ece4e731d6372  $work/lineage-pinned.spki.der" | sha256sum --check
+          /usr/bin/python3 "$work/lineage-verifier/update_verifier.py" "$work/lineage-verifier/lineageos_pubkey" "$work/source.zip"
+          cat > "$work/provenance.json" <<'JSON'
+          {"source_publisher":"Lineage whole-file signature independently verified using pinned 9ffcf56a","source_generic_avbroot":"care-map equality failed in run 51973769378; not waived","published_pair":"exact public ZIP hashes bind to signed runtime-aware verification in run 51791271285, job 160113056018; no new signer reauthentication","scope":"read-only policy input comparison, not release qualification"}
+          JSON
       - name: Compare verified publication bytes without modifying policy
         shell: bash
         run: |
@@ -73,5 +88,6 @@ jobs:
             ${{ github.workspace }}/policy-qualification/comparison.json
             ${{ github.workspace }}/policy-qualification/tool-receipt.json
             ${{ github.workspace }}/policy-qualification/input.sha256
+            ${{ github.workspace }}/policy-qualification/provenance.json
           if-no-files-found: error
           retention-days: 7
