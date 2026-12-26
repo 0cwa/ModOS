@@ -335,7 +335,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.head_ref == 'feat/microg-companion-signer-patch'
+      github.head_ref == 'qualify/microg-companion-0.3.19'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -426,24 +426,23 @@ jobs:
               require(len(values) == 1, "Missing or repeated build receipt field: " + name)
               return values[0]
 
-          require(field("release") == "v0.3.17.252432", "Unexpected source release")
-          require(field("source_commit") == "32bc8954ff872d0e1a05ddfae81561b6dbecef69",
+          require(field("release") == "v0.3.19.252432", "Unexpected source release")
+          require(field("source_commit") == "998388eba3cc2e09deae4a5387c962e3fc6770e4",
                   "Unexpected upstream source commit")
           commit, tree = field("gmscore_commit"), field("gmscore_tree")
           require(re.fullmatch(r"[0-9a-f]{40}", commit) and re.fullmatch(r"[0-9a-f]{40}", tree),
                   "Invalid patched source identity")
           patch_lines = [line for line in receipt_lines if line.startswith("patch=")]
-          patches = sorted(Path("patches/microg").glob("*.patch"))
-          expected_patches = [f"patch={path.name} sha256={digest(path)}" for path in patches]
-          require(patches and patch_lines == expected_patches, "Build receipt does not match reviewed patches")
+          require(not patch_lines, "0.3.19 must build the reviewed upstream tree without local patches")
+          require(commit == field("source_commit"), "Unexpected source changes")
 
           badging = (evidence / "apk-badging.txt").read_text()
           package_lines = [line for line in badging.splitlines() if line.startswith("package: ")]
           require(len(package_lines) == 1, "Expected exactly one package declaration")
           package = dict(re.findall(r"(\w+)='([^']*)'", package_lines[0]))
-          expected_name = f"0.3.17.40226-{len(patches)} ({commit[:7]})"
+          expected_name = "0.3.19.52225"
           require(package.get("name") == "com.android.vending", "Unexpected APK package")
-          require(package.get("versionCode") == "84022635", "Unexpected Companion versionCode")
+          require(package.get("versionCode") == "85222538", "Unexpected Companion versionCode")
           require(package.get("versionName") == expected_name, "Unexpected Companion versionName")
           require(not re.search(r"^application-debuggable(?:$|:|\s)", badging, re.M),
                   "Debuggable APK refused")

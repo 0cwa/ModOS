@@ -26,8 +26,10 @@ set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 patch_dir="${repo_root}/patches/microg"
-reviewed_release='v0.3.17.252432'
-reviewed_revision='32bc8954ff872d0e1a05ddfae81561b6dbecef69'
+reviewed_release='v0.3.19.252432'
+reviewed_revision='998388eba3cc2e09deae4a5387c962e3fc6770e4'
+# The historical 0.3.17 patch was accepted upstream in microg/GmsCore#3990.
+# Only that older source receives the reviewed patch. The 0.3.19 tag includes it.
 
 usage() {
   sed -n '/^# Build the microG/,/^set -euo/p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//' >&2
@@ -114,7 +116,11 @@ if [[ -z "${release}" ]]; then
   release="${reviewed_release}"
 fi
 [[ "${release}" =~ ^v[0-9]+(\.[0-9]+)+$ ]] || die "unrecognized microG release tag: ${release:-<empty>}"
-[[ "${release}" == "${reviewed_release}" ]] || die "microG release has no reviewed source pin: ${release}"
+case "${release}" in
+  v0.3.19.252432) ;;
+  v0.3.17.252432) reviewed_revision='32bc8954ff872d0e1a05ddfae81561b6dbecef69' ;;
+  *) die "microG release has no reviewed source pin: ${release}" ;;
+esac
 [[ "${GRADLE_MICROG_VERSION_WITHOUT_GIT:-0}" != 1 ]] ||
   die "GRADLE_MICROG_VERSION_WITHOUT_GIT would change the reviewed version identity"
 
@@ -125,8 +131,11 @@ build_tools="${ANDROID_HOME}/build-tools/35.0.0"
 [[ -x "${build_tools}/apksigner" && -x "${build_tools}/zipalign" ]] ||
   die "apksigner/zipalign not found in ${build_tools}"
 
-mapfile -t patches < <(find "${patch_dir}" -maxdepth 1 -type f -name '*.patch' | sort)
-((${#patches[@]})) || die "no patches found in ${patch_dir}"
+patches=()
+if [[ "${release}" == v0.3.17.252432 ]]; then
+  mapfile -t patches < <(find "${patch_dir}" -maxdepth 1 -type f -name '*.patch' | sort)
+  ((${#patches[@]})) || die "no patches found in ${patch_dir}"
+fi
 
 mkdir -p -- "${output}"
 # Only remove a directory created by this invocation. A caller's output/src
