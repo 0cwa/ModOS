@@ -12,6 +12,7 @@ source "${_util_functions_source_dir}/source_ota.sh"
 source "${_util_functions_source_dir}/modules/acquisition.sh" || return 1
 source "${_util_functions_source_dir}/modules/arguments.sh" || return 1
 source "${_util_functions_source_dir}/modules/prepare.sh" || return 1
+source "${_util_functions_source_dir}/modules/diagnostics.sh" || return 1
 source "${_util_functions_source_dir}/modules/verify.sh" || return 1
 unset _util_functions_source_dir
 source src/exchange.sh
@@ -384,8 +385,6 @@ function patch_ota_with_source() {
         ;;
     esac
 
-    # Keep large helper images on the build filesystem rather than a small
-    # host /tmp tmpfs. Only the child inherits this private scratch location.
     local release_url
     release_url="$(release_location_for_output "${OUTPUTS[PATCHED_OTA]}")" || return 1
     local -a helper_command=(python "${my_avbroot_setup}/patch.py")
@@ -399,18 +398,11 @@ function patch_ota_with_source() {
         --build-workdir "$(realpath -- "${build_parent}")/build" \
         --)
     fi
-    local helper_scratch helper_status=0
     if [[ -n "${source_digest}" ]]; then
       require_source_ota_digest "${source_ota}" "${source_digest}" || return 1
     fi
-    helper_scratch="$(mktemp -d "$(realpath -- "${WORKDIR}")/helper-scratch.XXXXXX")" || return 1
-    TMPDIR="${helper_scratch}" PYTHONDONTWRITEBYTECODE=1 run_patch_helper_with_diagnostics \
-      "${source_ota}" "${helper_command[@]}" --release-url "${release_url}" \
-      "${args[@]}" || helper_status=$?
-    # Python owns cleanup of its nested temporary directories. Remove only an
-    # empty parent; preserve debugging contents for the normal WORKDIR lifecycle.
-    rmdir -- "${helper_scratch}" 2>/dev/null || :
-    [[ "${helper_status}" -eq 0 ]] || return "${helper_status}"
+    run_patch_helper_with_diagnostics "${source_ota}" "${helper_command[@]}" \
+      --release-url "${release_url}" "${args[@]}" || return "$?"
 
     # A Magisk label is publication metadata, not proof of a working runtime
     # root environment. Static CI can verify the Magisk boot patch and paired
@@ -429,33 +421,6 @@ function patch_ota_with_source() {
 
   # Deactivate the virtual environment after patching the OTA
   deactivate
-}
-
-function run_patch_helper_with_diagnostics() {
-  local source_ota="${1}"
-  shift
-  local report_dir="${MODOS_BUILD_DIAGNOSTICS_DIR:-${WORKDIR}/diagnostics}"
-  local -a diagnostic_args=(
-    --source-ota "${source_ota}"
-    --output-ota "${OUTPUTS[PATCHED_OTA]}"
-    --report "${report_dir}/build-diagnostics.json"
-    --summary "${report_dir}/build-diagnostics.md"
-  )
-  if [[ "${RESOLVED_ROOT_MODE}" == both ]]; then
-    diagnostic_args+=(--output-ota "${OUTPUTS[PATCHED_OTA_MAGISK]}")
-  fi
-  if [[ "${ADDITIONALS[MSD]}" == true ]]; then
-    diagnostic_args+=(--msd-selected)
-  fi
-  if [[ "${ROM_FAMILY}" == lineageos && "${DEVICE_NAME:-}" == pdx235 && "${ADDITIONALS[MICROG]}" == true ]]; then
-    diagnostic_args+=(--bind-microg-report "${OUTPUTS[PATCHED_OTA]}.microg-patch-report.json")
-  fi
-  mkdir -p -- "${report_dir}" || return 1
-  # Keep the pinned helper and signed MSD archive intact. This consumer guard
-  # reports source warnings separately and rejects the emulator fallback before
-  # postprocessing or publication. The pinned helper's successful verification
-  # and fresh patch report are required before binding the pdx235 output hashes.
-  python src/build_diagnostics.py "${diagnostic_args[@]}" -- "$@"
 }
 
 function extract_ota_boot_target() {

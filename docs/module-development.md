@@ -75,6 +75,11 @@ Use [prepare.sh](../src/modules/prepare.sh) for adapter staging, locked
 catalog inputs and per-module preconditions. Keep acquisition before source
 unpacking and local preconditions before argument assembly. Use
 [arguments.sh](../src/modules/arguments.sh) for CLI argument assembly.
+[diagnostics.sh](../src/modules/diagnostics.sh) runs the helper through
+[build_diagnostics.py](../src/build_diagnostics.py). It requests MSD log
+checks when MSD is selected and binds the microG report to verified OTA
+hashes for LineageOS on pdx235. A failure stops the build before output
+inspection and publication. Keep the helper command intact after `--`.
 Register finished image checks in [verify.sh](../src/modules/verify.sh).
 Use `_module_output_paths` to inspect both rootless and Magisk outputs in
 paired builds. Run each check only when its module is selected and return

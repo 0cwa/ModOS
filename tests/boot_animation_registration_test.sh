@@ -50,8 +50,8 @@ assert entry["sha256"] == hashlib.sha256((root / entry["source_path"]).read_byte
 staging = util[util.index("function prepare_adapter_extension()"):
                util.index("function prepare_boot_animation_module()")]
 util = (root / "src/util_functions.sh").read_text()
-patch = util[util.index("function patch_ota()"):
-             util.index("function run_patch_helper_with_diagnostics()")]
+start = util.index("function patch_ota_with_source()")
+patch = util[start:util.index("\n}", start)]
 assert "tools/modules/build_adapter_extension.py" in staging
 assert 'args+=(--adapter-extension "${ADAPTER_EXTENSION_PATH}")' in patch
 print("boot animation helper registration contract passed")
