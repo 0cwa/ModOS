@@ -129,3 +129,19 @@ a shared composer after concrete consumers establish a reusable interface.
 
 See [upstream maintenance](upstream-maintenance.md) for exact pins, fork seams
 and conditions for retiring local changes.
+
+## Local configuration snapshot
+
+Run `python3 tools/modules/export_selection.py` from a reviewed ModOS checkout.
+The version 1 JSON snapshot binds the current Git revision to the helper pin,
+host tool locks and indexed build switches. Each switch has its accepted TOML
+key, requested schema default, delivery route, optional helper ID, profile
+hint and declaration version where available. Defaults precede ROM policy.
+A null version means no matching declaration. Keep the helper catalog and
+locks authoritative for payloads.
+
+Consumers should pin a snapshot, explicitly emit all indexed switches and
+compare exported recipes with `check_toml_env` and ROM policy before updating.
+The snapshot covers local unpublished recipes only. It grants no permission
+to sign, host or publish a selection. The builder still resolves dependencies,
+validates artifacts and computes the canonical selection fingerprint.
