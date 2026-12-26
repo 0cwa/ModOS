@@ -1,0 +1,76 @@
+name: pdx235 policy input qualification (December 25)
+
+on:
+  pull_request:
+    branches:
+      - qualify/pdx235-policy-input-comparison
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.event.pull_request.head.ref == 'qualify/pdx235-policy-input-dec25'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch and authenticate exact December 25 artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/policy-qualification"
+          cd "$RUNNER_TEMP/policy-qualification"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 -o source.zip https://mirrorbits.lineageos.org/full/pdx235/20261225/lineage-24.0-20261225-nightly-pdx235-signed.zip
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 -o rootless.zip https://github.com/0cwa/ModOS/releases/download/20261225/pdx235-20261225-rootless-8ec4c228e8839f6fd7fae09141da71fd4f9a81e5a4b867ede50f41281c811504-08aad71.zip
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 -o magisk.zip https://github.com/0cwa/ModOS/releases/download/20261225/pdx235-20261225-magisk-v31.1-4b6d59b3da31a58e80575e5ff71d86b1eea31aae98b631b52e44ad2aeca530b1-08aad71.zip
+          # Original source digest: release run 51791271285, job 160113056018.
+          # Final ZIP digests: exact public release assets, paired outputs
+          # verified and published by the same configured-signer build job.
+          cat > input.sha256 <<'EOF'
+          efaddadf17e966a8693236dd00dc254f4bd05cefd47407c1e3da12091a5a9cf6  source.zip
+          7f516481b305e1524ba36ece66e039f65a3dd0283927825e9a28f74279a249e2  rootless.zip
+          1560ca48817cb04fe24d87a9e0515617ddf0fc615ccef5960b92f5cbbc14457a  magisk.zip
+          EOF
+          sha256sum --check input.sha256
+          # Compare the certificate's SPKI with the independently pinned
+          # LineageOS update_verifier key (9ffcf56a).
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          with zipfile.ZipFile("source.zip") as archive:
+              names = [entry for entry in archive.infolist() if entry.filename == "META-INF/com/android/otacert"]
+              if len(names) != 1 or names[0].file_size > 65536:
+                  raise SystemExit("source certificate missing or ambiguous")
+              Path("source.crt").write_bytes(archive.read(names[0]))
+          PY
+          openssl x509 -in source.crt -pubkey -noout | openssl pkey -pubin -outform DER > source.spki.der
+          echo '0848ca38cb604887cea216a7f39d7dd62bad20b513cfdeff357ece4e731d6372  source.spki.der' | sha256sum --check
+      - name: Bootstrap locked extractors and verify source signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/policy-qualification"
+          python3 src/bootstrap_executable_tools.py --workdir "$work" install --report "$work/tool-receipt.json" avbroot afsr
+          python3 src/bootstrap_executable_tools.py --workdir "$work" run avbroot -- ota verify --input "$work/source.zip" --cert-ota "$work/source.crt"
+      - name: Compare verified publication bytes without modifying policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/policy-qualification"
+          python3 src/ci/compare_pdx235_policy_inputs.py --workdir "$work" \
+            --source "$work/source.zip" --source-sha256 efaddadf17e966a8693236dd00dc254f4bd05cefd47407c1e3da12091a5a9cf6 \
+            --rootless "$work/rootless.zip" --rootless-sha256 7f516481b305e1524ba36ece66e039f65a3dd0283927825e9a28f74279a249e2 \
+            --magisk "$work/magisk.zip" --magisk-sha256 1560ca48817cb04fe24d87a9e0515617ddf0fc615ccef5960b92f5cbbc14457a \
+            > "$work/comparison.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pdx235-policy-input-comparison-dec25
+          path: |
+            ${{ runner.temp }}/policy-qualification/comparison.json
+            ${{ runner.temp }}/policy-qualification/tool-receipt.json
+            ${{ runner.temp }}/policy-qualification/input.sha256
+          if-no-files-found: error
+          retention-days: 7
