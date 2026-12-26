@@ -49,7 +49,13 @@ revision in the compatibility contract; the consumer validator checks pristine
 source and never rewrites it. Preserve existing legacy CLI argument order and
 catalog schema migration.
 
-Module preparation and helper argument assembly live under `src/modules/`.
+Module acquisition, preparation and argument assembly live under `src/modules/`.
+[acquisition.sh](../src/modules/acquisition.sh) owns the dependency list,
+enablement flags, signed ZIP and helper URLs, and download order. Bootstrap
+the locked host tools as a batch before requesting module archives. Magisk
+uses its own digest-checked path. The download checks in
+[verifier.sh](../src/verifier.sh) establish file presence for signed ZIPs.
+The helper checks their signatures.
 Use [prepare.sh](../src/modules/prepare.sh) for adapter staging, locked
 catalog inputs and per-module preconditions. Keep acquisition before source
 unpacking and local preconditions before argument assembly. Use

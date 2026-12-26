@@ -28,6 +28,46 @@ assert_file_equals() {
     fail "Expected ${path} to contain '${expected}', got '${actual}'"
 }
 
+# Exercise the real inventory, URL builder and retry loop without network access.
+test_signed_zip_acquisition_matches_selection_index() (
+  WORKDIR="${TEST_ROOT}/signed module inputs"
+  ROM_FAMILY=lineageos
+  RESOLVED_ROOT_MODE=rootless
+  ADDITIONALS[RETRY]=true
+  ADDITIONALS[MY_AVBROOT_SETUP]=false
+  local signed key
+  signed="$(python3 - <<'PYTHON'
+import json
+from pathlib import Path
+entries = json.loads(Path("tools/modules/selection.json").read_text())["modules"]
+print(" ".join(sorted(m["helper_id"] for m in entries if m["route"] == "signed-zip")))
+PYTHON
+  )"
+  [[ -n "$signed" ]] || fail "No signed modules in selection index"
+  for key in $signed; do ADDITIONALS[${key^^}]=true; done
+  local -a downloads=()
+  bootstrap_executable_tools() { :; }
+  get() {
+    local module="$1" version="${VERSION[${1^^}]}"
+    local archive="${DOMAIN}/chenxiaolong/${module}/releases/download/v${version}/${module}-${version}-release.zip"
+    [[ "$2" == "$archive" && "$3" == "$archive.sig" ]] || fail "Wrong artifact pair for $module"
+    downloads+=("$module")
+    : >"${WORKDIR}/modules/$module.zip"
+    # Missing signature on the first Custota attempt must retry the pair.
+    if [[ $module != custota || $RETRY_COUNT != 0 ]]; then
+      : >"${WORKDIR}/signatures/$module.zip.sig"
+    fi
+  }
+  check_and_download_dependencies >/dev/null
+  local actual
+  actual="$(printf '%s\n' "${downloads[@]}" | LC_ALL=C sort | paste -sd ' ' -)"
+  [[ "$actual" == "$(printf '%s\n' $signed custota | LC_ALL=C sort | paste -sd ' ' -)" ]] ||
+    fail "Unexpected signed module downloads: ${downloads[*]}"
+  downloads=()
+  check_and_download_dependencies >/dev/null
+  [[ ${#downloads[@]} == 0 ]] || fail "Downloaded cached module pairs again"
+)
+
 test_executables_are_bootstrapped_once_in_supported_order() (
   local root="${TEST_ROOT}/batch"
   WORKDIR="${root}/work"
@@ -406,6 +446,7 @@ test_direct_legacy_get_and_verify_reject_locked_executables() (
     fail "Direct legacy guards created an executable artifact"
 )
 
+test_signed_zip_acquisition_matches_selection_index
 test_executables_are_bootstrapped_once_in_supported_order
 test_disabled_executables_are_not_bootstrapped
 test_bootstrap_failure_stops_before_legacy_acquisition
