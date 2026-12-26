@@ -3,13 +3,41 @@
   prHourlyLimit: 0,
   // Renovate can propose updates, but it cannot truthfully observe which
   // dependency-bot PRs were merged in pixincreate/PixeneOS. Reviewers must
-  // compare each proposal with upstream's merged Renovate/Dependabot lead
-  // before applying it to this fork.
+  // compare shared dependencies with upstream before applying them to this fork.
+  // ModOS-owned dependencies have no corresponding upstream lead.
   dependencyDashboard: true,
   gitAuthor: "Renovate Bot <renovatebot@non-existent-email.com>",
   assignees: ["0cwa"],
   labels: ["dependencies"],
+  // Proposal-only until affected host and build-only profiles are qualified.
+  automerge: false,
   packageRules: [
+    {
+      description: "Group routine CI-only checkout and artifact upload proposals",
+      matchManagers: ["github-actions"],
+      matchFileNames: [".github/workflows/ci.yml"],
+      matchPackageNames: ["actions/checkout", "actions/upload-artifact"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "CI-only housekeeping",
+      automerge: false,
+      prBodyNotes: ["Verify the exact changed files remain confined to ordinary CI and run required checks. Release workflows, build tools and lockfiles remain independently reviewed."],
+    },
+    {
+      description: "Maintain the local compiled-policy Cargo lock without floating its inputs",
+      matchManagers: ["cargo"],
+      matchFileNames: ["src/exfatprogs_sepolicy/Cargo.toml", "src/exfatprogs_sepolicy/Cargo.lock"],
+      rangeStrategy: "update-lockfile",
+      automerge: false,
+      prBodyNotes: ["ModOS-owned lock: compare upstream crate release and lock delta, then run locked host compilation and both device build-only profiles before merging."],
+    },
+    {
+      description: "Require a coordinated compiler upgrade instead of an isolated toolchain change",
+      matchManagers: ["github-actions"],
+      matchDepNames: ["rust", "java-jdk"],
+      automerge: false,
+      dependencyDashboardApproval: true,
+      prBodyNotes: ["Review exact compiler identity, workflow selections and output fingerprints together; an isolated version increase is not sufficient."],
+    },
     {
       description: "Propose stable Magisk releases for explicit artifact and runtime review",
       matchPackageNames: ["topjohnwu/Magisk"],
@@ -33,7 +61,7 @@
       automerge: false,
       dependencyDashboardApproval: true,
       prBodyNotes: [
-        "Upstream-lead policy: compare this proposal with the corresponding merged dependency-bot change in pixincreate/PixeneOS before merging. Follow upstream only after this fork's executable lock, signature, and compatibility validation passes.",
+        "Upstream-lead policy: compare shared dependencies with the corresponding merged dependency-bot change in pixincreate/PixeneOS before merging. For ModOS-owned dependencies document the absence of an upstream equivalent or an explicit reviewed security exception. Preserve executable lock, signature and compatibility validation.",
       ],
     },
   ],
@@ -57,17 +85,9 @@
       datasourceTemplate: "github-releases",
       versioningTemplate: "loose",
     },
-    {
-      customType: "regex",
-      managerFilePatterns: ["/src/declarations.sh/"],
-      matchStrings: [
-        'VERSION\\[AVBROOT_SETUP\\]=\\"(?<currentDigest>.*?)\\"',
-      ],
-      depNameTemplate: "https://github.com/0cwa/my-avbroot-setup.git",
-      datasourceTemplate: "git-refs",
-      currentValueTemplate: "master",
-      versioningTemplate: "sha",
-    },
+    // The local helper may use a reviewed descendant not yet on master.
+    // Update its pin and compatibility manifest together after ancestry review;
+    // a master-tip digest proposal can be a downgrade.
     {
       customType: "regex",
       managerFilePatterns: ["/src/declarations.sh/"],
