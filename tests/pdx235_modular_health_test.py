@@ -16,7 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src" / "device"))
 from modos_health.common import Context, MAX_PROBE_OUTPUT, STATUSES
-from modos_health.checks import magisk, microg, microg_spoof_patch, msd, shizuku
+from modos_health.checks import android, magisk, microg, microg_spoof_patch, msd, shizuku
 
 spec = importlib.util.spec_from_file_location(
     "check_pdx235_modules", ROOT / "src/device/check_pdx235_modules.py"
@@ -56,6 +56,10 @@ class FakeADB:
             code, out = 0, "Enforcing\n"
         elif cmd == "getprop sys.boot_completed":
             code, out = 0, "1\n"
+        elif cmd == "getprop ro.build.type":
+            code, out = 0, "userdebug\n"
+        elif cmd == "getprop ro.debuggable":
+            code, out = 0, "1\n"
         elif cmd == "getprop ro.product.device":
             code, out = 0, "pdx235\n"
         elif cmd == "getprop ro.boot.flash.locked":
@@ -91,6 +95,21 @@ def fake_ctx(fake=None):
     return Context(["adb"], runner=mock), mock
 
 class HealthAuditTests(unittest.TestCase):
+    def test_build_variant_observes_properties_not_source_identity(self):
+        for kind, debug, status in (
+            ("user", "0", "PASS"), ("userdebug", "1", "WARNING"),
+            ("eng", "1", "WARNING"), ("user", "1", "WARNING"),
+            ("", "0", "WARNING"), ("user", "", "WARNING"),
+        ):
+            with self.subTest(kind=kind, debug=debug):
+                ctx, fake = fake_ctx()
+                fake.overrides["getprop ro.build.type"] = (0, kind + "\n")
+                fake.overrides["getprop ro.debuggable"] = (0, debug + "\n")
+                result = next(c for c in android.check(ctx) if c["check"] == "build-variant")
+                self.assertEqual(result["status"], status)
+                if status == "PASS":
+                    self.assertIn("source-built identity not established", result["detail"])
+
     def test_build_selections_match_all_registry_modules(self):
         selections = audit.load_config(ROOT / ".github/schedules/lineageos-pdx235.toml")
         self.assertEqual(set(selections), {entry[0] for entry in audit.MODULES})

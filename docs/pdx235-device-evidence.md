@@ -131,3 +131,36 @@ are **not** proof of module functionality, dm-verity/care-map semantics,
 Android version acceptance or OTA persistence. Continue using the separate
 collector for privileged runtime evidence when needed, and review any collected
 device logs before sharing.
+
+## Source-built production variant qualification
+
+The modular audit now reports build type and debuggability from read-only runtime
+properties. A matching `user` and non-debuggable report is a property observation,
+not proof of a genuine source-built production variant. Development builds are
+warnings rather than failures because the current upstream Lineage source OTA is
+a development variant. Do not change properties in the OTA to simulate a user build.
+
+For a production variant, use the device's [Lineage product definition](https://github.com/LineageOS/android_device_sony_pdx235/blob/0559de69466e1e9af69b121985f592c4f4609283/AndroidProducts.mk)
+and Android's [build variant documentation](https://source.android.com/docs/setup/build/building).
+Pin the exact upstream build manifest, vendor inputs, toolchain and source changes.
+Keep the development and user build outputs separately identified and compare their
+compiled policies and enabled components. Validate AVB, OTA signer continuity and
+ordinary functionality before any publication. No source build has been qualified here.
+
+The existing [MSD final-output policy verifier](../src/ci/qualify_pdx235_msd_output_policy.py)
+provides the partition extraction and precompiled policy hash-sidecar check pattern.
+For radio qualification, use it as an extraction reference and compare source and
+rootless/Magisk candidates separately, requiring independently authenticated source
+and verified output identities before interpreting differences. Android init can
+compile policy from partition CIL when precompiled hash sidecars do not match;
+see [AOSP policy building](https://source.android.com/docs/security/features/selinux/build).
+Do not treat matching precompiled hashes alone as runtime policy evidence; perform
+normal source policy compatibility checks, no newly permissive domains, and
+functional device qualification before a separately reviewed policy change.
+
+[RestlessOS](https://github.com/RestlessOS/RestlessOS) explicitly describes the
+low-level GrapheneOS USB protection as Pixel-specific. Xperia's QTI USB port and
+USB gadget services are separate; an existing USB settings toggle alone does not
+establish controller-level data isolation. Test lock/unlock, reconnect, charging,
+known permitted data sessions, and no data while restricted on a physical candidate.
+No device controls are changed by this audit.
