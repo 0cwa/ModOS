@@ -108,8 +108,8 @@ PIXENEOS_DEVELOPMENT_PROFILE="${PIXENEOS_DEVELOPMENT_PROFILE:-}"
 
 # Application version variables
 VERSION[ALTERINSTALLER]="${VERSION[ALTERINSTALLER]:-2.4}"
-VERSION[MICROG]="v0.3.18.252432" # reviewed helper lock; Renovate proposes releases
-VERSION[AVBROOT_SETUP]="5c03d0e1d9a599546b5957a89baf99e120ea5d68" # Native adapters, signed microG, reviewed publisher key rotation
+VERSION[MICROG]="v0.3.19.252432" # reviewed helper lock; Renovate proposes releases
+VERSION[AVBROOT_SETUP]="cb1e3eec40aff7ab8c37ad72b721dd870b70c5cd" # Native adapters, signed microG, reviewed publisher key rotation
 VERSION[BCR]="${VERSION[BCR]:-3.12}"
 VERSION[CUSTOTA]="${VERSION[CUSTOTA]:-6.13}"
 VERSION[GRAPHENEOS]="${VERSION[GRAPHENEOS]:-}"

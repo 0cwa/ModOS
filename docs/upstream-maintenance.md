@@ -42,6 +42,10 @@ the new source-built tool needs hosted qualification and physical-device
 acceptance. The Xperia modem build-only branch is
 intentionally independent of this candidate.
 
+## December 26 microG security update candidate
+
+The official microG v0.3.19.252432 release reports critical/high-severity security fixes. PixeneOS main `27266e8e1fcf3e162d9695d32095df9db00ba69f` currently uses upstream helper pin `79bc53b7ef168ecc40c26435f312aee7f5498146` and does not select microG; this is a reviewed ModOS-specific security maintenance exception, not authorization for unrelated upstream lead. Start from the exact previous helper 5c03d0e, preserving locked adapters, permission policy and the scheduled pdx235 Companion signer. The merged, GitHub-verified helper cb1e3eec40aff7ab8c37ad72b721dd870b70c5cd has the identical tested tree `405ff39f192c3d6a7bb48a3e37c8cc8657fcbb4f` and pins both official APKs and leaves the owner-signed Companion artifact exactly unchanged. The helper's official APK identity verification passed in run 51972615123. Original consumer runs 51972762332 (existing scheduled Companion signer) and 51972857106 (standard official Companion) both passed paired disposable OTA qualification on Pixel and Xperia with Nightzuku; the immutable merged helper pin and latest main now receive a fresh paired qualification. This GmsCore update does not claim that all 0.3.19 Companion security changes reach scheduled Xperia builds: the owner-signed Companion is still the older artifact, intentionally preserving signer continuity. Separate source-build qualification run 51972996864 verified 0.3.19 Companion compilation with a disposable signer; a new APK signed by the existing owner Companion key and separately reviewed lock are still needed. No physical runtime claim or production-key changes. 
+
 ## Current boundaries
 
 | Boundary | Local requirement | Path toward a smaller fork |
