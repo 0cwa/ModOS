@@ -14,7 +14,7 @@ declare -A VERSION
 declare -A DECLARATION_CALLER_PRESENT
 
 _declarations_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-source "${_declarations_source_dir}/config_schema.sh"
+source "${_declarations_source_dir}/config_schema.sh" || return 1
 source "${_declarations_source_dir}/logger.sh"
 unset _declarations_source_dir
 
@@ -139,11 +139,6 @@ GRAPHENEOS[UPDATE_TYPE]="${GRAPHENEOS[UPDATE_TYPE]:-}"
 GRAPHENEOS[OTA_URL]="${GRAPHENEOS[OTA_URL]:-}"
 GRAPHENEOS[OTA_TARGET]="${GRAPHENEOS[OTA_TARGET]:-}"
 
-# Additionals
-
-# Modules
-# Directly configurable module defaults are applied from config_schema.sh.
-# F-Droid remains default-off until its lock/profile path has a production policy.
 # Tools
 ADDITIONALS[AVBROOT]="${ADDITIONALS_AVBROOT:-${ADDITIONALS[AVBROOT]:-true}}" # Android Verified Boot Root
 ADDITIONALS[CUSTOTA_TOOL]="${ADDITIONALS_CUSTOTA_TOOL:-${ADDITIONALS[CUSTOTA_TOOL]:-true}}" # Custom OTA Tool

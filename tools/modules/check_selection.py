@@ -15,10 +15,11 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[2]
 ARGUMENTS = 'src/modules/arguments.sh'
 PREPARATION = 'src/modules/prepare.sh'
+MODULE_CONFIG = 'src/modules/config.sh'
 MAPPINGS = 'src/modules/mappings.sh'
 FINGERPRINT = 'src/modules/fingerprint.sh'
 SOURCES = (
-    MAPPINGS, FINGERPRINT, 'src/modules/acquisition.sh',
+    MODULE_CONFIG, MAPPINGS, FINGERPRINT, 'src/modules/acquisition.sh',
     ARGUMENTS, PREPARATION,
     'src/config_schema.sh', 'src/util_functions.sh', 'src/rom_profiles.sh',
     'src/ci/selection_variant.sh', '.github/workflows/build-rom.yml',
@@ -129,7 +130,7 @@ def check_sources(root, data, sources):
     keys = [m['key'] for m in modules]
     if not keys or any(not re.fullmatch(r'[a-z][a-z0-9_]*', k) for k in keys) or len(keys) != len(set(keys)):
         raise ValueError('module keys must be unique and nonempty')
-    schema = schema_entries(sources['src/config_schema.sh'])
+    schema = schema_entries(sources['src/config_schema.sh'] + '\n' + sources[MODULE_CONFIG])
     typed_modules = {k for k, v in schema.items() if v[3:5] == ['ADDITIONALS', 'array']} - POLICY_KEYS
     if set(keys) != typed_modules:
         raise ValueError(f'index/typed config module coverage differs: {sorted(set(keys) ^ typed_modules)}')

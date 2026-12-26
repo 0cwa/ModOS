@@ -27,6 +27,11 @@ class SelectionContractTest(unittest.TestCase):
     def test_current_consumers(self):
         self.check()
 
+    def test_duplicate_module_default_in_core_schema(self):
+        self.sources['src/config_schema.sh'] += self.sources[checker.MODULE_CONFIG]
+        with self.assertRaisesRegex(ValueError, 'duplicate typed config'):
+            self.check()
+
     def test_unindexed_module(self):
         self.index['modules'].pop()
         with self.assertRaisesRegex(ValueError, 'coverage'):
