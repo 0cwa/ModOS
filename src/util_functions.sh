@@ -14,50 +14,14 @@ source "${_util_functions_source_dir}/modules/arguments.sh" || return 1
 source "${_util_functions_source_dir}/modules/prepare.sh" || return 1
 source "${_util_functions_source_dir}/modules/diagnostics.sh" || return 1
 source "${_util_functions_source_dir}/modules/verify.sh" || return 1
+source "${_util_functions_source_dir}/ota_variants.sh" || return 1
+source "${_util_functions_source_dir}/verify_root_outputs.sh" || return 1
 unset _util_functions_source_dir
 source src/exchange.sh
 source src/fetcher.sh
 source src/verifier.sh
 source src/debug_module_setup.sh
 source src/rom_profiles.sh
-
-function resolve_root_mode() {
-  local requested="${ROOT_MODE:-}"
-
-  if [[ -z "${requested}" ]]; then
-    case "${ADDITIONALS[ROOT]}" in
-      true) requested='magisk' ;;
-      false) requested='rootless' ;;
-      *)
-        echo "Error: legacy ROOT selection must be true or false." >&2
-        return 1
-        ;;
-    esac
-  fi
-
-  case "${requested}" in
-    rootless|magisk|both) ;;
-    *)
-      echo "Error: ROOT_MODE must be rootless, magisk, or both." >&2
-      return 1
-      ;;
-  esac
-
-  if [[ "${requested}" == 'magisk' || "${requested}" == 'both' ]]; then
-    if [[ -z "${MAGISK[PREINIT]}" ]]; then
-      echo "Error: Magisk root modes require MAGISK_PREINIT." >&2
-      return 1
-    fi
-  fi
-
-  RESOLVED_ROOT_MODE="${requested}"
-  export RESOLVED_ROOT_MODE
-}
-
-function root_mode_includes_magisk() {
-  resolve_root_mode >/dev/null || return 1
-  [[ "${RESOLVED_ROOT_MODE}" == 'magisk' || "${RESOLVED_ROOT_MODE}" == 'both' ]]
-}
 
 function bootstrap_executable_tools() {
   local -a selected=("$@")
@@ -354,36 +318,7 @@ function patch_ota_with_source() {
       echo -e "Compatible SEPolicy Flag is NOT enabled. Continuing...\n"
     fi
 
-    # Root selection is the only part of the helper patch plan that differs
-    # between the two outputs. ROOT_MODE=both keeps rootless as the primary
-    # output and asks the helper for a Magisk secondary output from the exact
-    # same prepared replacement images.
-    case "${RESOLVED_ROOT_MODE}" in
-      magisk)
-        echo -e "Magisk is enabled. Modifying the setup script...\n"
-        args+=("--patch-arg=--magisk" "--patch-arg" "${magisk_path}")
-        args+=("--patch-arg=--magisk-preinit-device" "--patch-arg" "${MAGISK[PREINIT]}")
-        ;;
-      rootless)
-        args+=("--patch-arg=--rootless")
-        echo -e "Magisk is not enabled. Continuing rootless...\n"
-        ;;
-      both)
-        args+=("--patch-arg=--rootless")
-        args+=("--skip-custota-tool")
-        args+=("--secondary-output" "${OUTPUTS[PATCHED_OTA_MAGISK]}")
-        args+=("--secondary-patch-arg=--magisk")
-        args+=("--secondary-patch-arg" "${magisk_path}")
-        args+=("--secondary-patch-arg=--magisk-preinit-device")
-        args+=("--secondary-patch-arg" "${MAGISK[PREINIT]}")
-        # LineageOS vbmeta commonly ships with verification-disabled flags.
-        # The rootless plan already clears them; the Magisk secondary plan
-        # must receive the same profile-wide requirement independently.
-        if [[ "${ROM_PROFILE[CLEAR_VBMETA_FLAGS]}" == 'true' ]]; then
-          args+=("--secondary-patch-arg=--clear-vbmeta-flags")
-        fi
-        ;;
-    esac
+    append_root_variant_arguments args "${magisk_path}" || return 1
 
     local release_url
     release_url="$(release_location_for_output "${OUTPUTS[PATCHED_OTA]}")" || return 1
@@ -421,173 +356,6 @@ function patch_ota_with_source() {
 
   # Deactivate the virtual environment after patching the OTA
   deactivate
-}
-
-function extract_ota_boot_target() {
-  local ota_path="${1}"
-  local directory="${2}"
-  local partitions target image_path
-
-  [[ -f "${ota_path}" ]] || {
-    echo "Error: missing OTA for boot-target inspection: ${ota_path}" >&2
-    return 1
-  }
-
-  partitions="$(run_executable_tool avbroot ota list --input "${ota_path}")" ||
-    return 1
-  if grep -Fxq -- 'init_boot' <<<"${partitions}"; then
-    target='init_boot'
-  elif grep -Fxq -- 'boot' <<<"${partitions}"; then
-    target='boot'
-  else
-    echo "Error: OTA has no boot or init_boot partition: ${ota_path}" >&2
-    return 1
-  fi
-
-  mkdir -p -- "${directory}" || return 1
-  if ! run_executable_tool avbroot ota extract \
-    --input "${ota_path}" \
-    --directory "${directory}" \
-    --partition "${target}" >/dev/null; then
-    return 1
-  fi
-
-  image_path="${directory}/${target}.img"
-  [[ -s "${image_path}" ]] || {
-    echo "Error: boot-target inspection did not extract ${target}.img." >&2
-    return 1
-  }
-
-  printf '%s\n' "${target}"
-}
-
-function verify_magisk_ota() {
-  local ota_path="${1}"
-  local expected_preinit="${2}"
-  local temp_dir target image_path magisk_info
-
-  temp_dir="$(mktemp -d "${WORKDIR}/magisk-verify.XXXXXX")" || return 1
-  target="$(extract_ota_boot_target "${ota_path}" "${temp_dir}")" || {
-    rm -rf -- "${temp_dir}"
-    return 1
-  }
-  image_path="${temp_dir}/${target}.img"
-
-  if ! magisk_info="$(run_executable_tool avbroot boot magisk-info \
-    --image "${image_path}" 2>&1)"; then
-    echo "Error: OTA labeled as Magisk has no detectable Magisk boot patch." >&2
-    rm -rf -- "${temp_dir}"
-    return 1
-  fi
-  if ! grep -Fxq -- "PREINITDEVICE=${expected_preinit}" <<<"${magisk_info}"; then
-    echo "Error: Magisk OTA does not contain the expected PREINITDEVICE=${expected_preinit}." >&2
-    rm -rf -- "${temp_dir}"
-    return 1
-  fi
-
-  # Magisk metadata alone cannot distinguish a stale APK/version. Compare the
-  # actual init and compressed runtime payloads to the verified selected APK.
-  if ! run_executable_tool avbroot boot unpack \
-    --input "${image_path}" \
-    --output-header "${temp_dir}/boot.toml" \
-    --output-ramdisk-prefix "${temp_dir}/ramdisk." \
-    --no-output-kernel --no-output-second --no-output-recovery-dtbo \
-    --no-output-dtb --no-output-vts-signature --no-output-bootconfig --quiet ||
-    ! run_executable_tool avbroot cpio unpack \
-      --input "${temp_dir}/ramdisk.0" \
-      --output-info "${temp_dir}/cpio.toml" \
-      --output-tree "${temp_dir}/tree" --quiet ||
-    ! run_magisk_artifact verify-ramdisk \
-      --apk "${WORKDIR}/modules/magisk.apk" --ramdisk-dir "${temp_dir}/tree" \
-      --cpio-info "${temp_dir}/cpio.toml"; then
-    echo "Error: finished Magisk boot payload does not match the selected APK." >&2
-    rm -rf -- "${temp_dir}"
-    return 1
-  fi
-  rm -rf -- "${temp_dir}"
-
-  echo "Verified Magisk boot-patch evidence in ${ota_path} (${target}, ${VERSION[MAGISK]}, PREINITDEVICE=${expected_preinit})."
-}
-
-function verify_paired_root_outputs() {
-  local rootless_ota="${1}"
-  local magisk_ota="${2}"
-  local temp_dir rootless_dir magisk_dir
-  local rootless_target magisk_target rootless_image magisk_image
-  local rootless_digest magisk_digest
-
-  temp_dir="$(mktemp -d "${WORKDIR}/root-pair-verify.XXXXXX")" || return 1
-  rootless_dir="${temp_dir}/rootless"
-  magisk_dir="${temp_dir}/magisk"
-
-  rootless_target="$(extract_ota_boot_target "${rootless_ota}" "${rootless_dir}")" || {
-    rm -rf -- "${temp_dir}"
-    return 1
-  }
-  magisk_target="$(extract_ota_boot_target "${magisk_ota}" "${magisk_dir}")" || {
-    rm -rf -- "${temp_dir}"
-    return 1
-  }
-
-  if [[ "${rootless_target}" != "${magisk_target}" ]]; then
-    echo "Error: paired outputs selected different Magisk boot targets: rootless=${rootless_target}, magisk=${magisk_target}." >&2
-    rm -rf -- "${temp_dir}"
-    return 1
-  fi
-
-  rootless_image="${rootless_dir}/${rootless_target}.img"
-  magisk_image="${magisk_dir}/${magisk_target}.img"
-  rootless_digest="$(sha256sum -- "${rootless_image}" | awk '{print $1}')"
-  magisk_digest="$(sha256sum -- "${magisk_image}" | awk '{print $1}')"
-
-  if [[ "${rootless_digest}" == "${magisk_digest}" ]]; then
-    echo "Error: paired rootless and Magisk outputs have identical ${magisk_target} images." >&2
-    rm -rf -- "${temp_dir}"
-    return 1
-  fi
-
-  if run_executable_tool avbroot boot magisk-info \
-    --image "${rootless_image}" >/dev/null 2>&1; then
-    echo "Error: paired rootless output unexpectedly contains Magisk boot evidence." >&2
-    rm -rf -- "${temp_dir}"
-    return 1
-  fi
-
-  rm -rf -- "${temp_dir}"
-  echo "Verified paired boot targets differ and the rootless ${rootless_target} has no Magisk evidence."
-}
-
-function verify_requested_root_outputs() {
-  local magisk_ota
-
-  case "${RESOLVED_ROOT_MODE}" in
-    rootless)
-      return 0
-      ;;
-    magisk)
-      magisk_ota="${OUTPUTS[PATCHED_OTA]}"
-      ;;
-    both)
-      magisk_ota="${OUTPUTS[PATCHED_OTA_MAGISK]}"
-      ;;
-    *)
-      echo "Error: cannot verify unknown resolved root mode: ${RESOLVED_ROOT_MODE}" >&2
-      return 1
-      ;;
-  esac
-
-  if ! verify_magisk_ota "${magisk_ota}" "${MAGISK[PREINIT]}"; then
-    rm -f -- "${magisk_ota}" "${magisk_ota}.csig"
-    echo "Error: refusing to keep or publish an OTA without verified Magisk boot-patch evidence." >&2
-    return 1
-  fi
-
-  if [[ "${RESOLVED_ROOT_MODE}" == both ]] &&
-    ! verify_paired_root_outputs "${OUTPUTS[PATCHED_OTA_ROOTLESS]}" "${magisk_ota}"; then
-    rm -f -- "${magisk_ota}" "${magisk_ota}.csig"
-    echo "Error: refusing to keep or publish an invalid rootless/Magisk output pair." >&2
-    return 1
-  fi
 }
 
 function release_location_for_output() {
@@ -873,85 +641,6 @@ function make_directories() {
     "${WORKDIR}/signatures" \
     "${WORKDIR}/tools"
   chmod 0700 -- "${WORKDIR}" "${WORKDIR}/.keys" "${WORKDIR}/tools"
-}
-
-function _generate_ota_variant_info() {
-  local variant="${1}"
-  local original_root="${ADDITIONALS[ROOT]}"
-  local flavor debug_suffix=''
-
-  case "${variant}" in
-    rootless)
-      ADDITIONALS[ROOT]=false
-      flavor='rootless'
-      ;;
-    magisk)
-      ADDITIONALS[ROOT]=true
-      flavor="magisk-${VERSION[MAGISK]}"
-      ;;
-    *)
-      echo "Error: unsupported concrete root variant: ${variant}" >&2
-      return 1
-      ;;
-  esac
-
-  if [[ "${ADDITIONALS[DEBUG]}" == 'true' ]]; then
-    debug_suffix='-debug-adb'
-  fi
-
-  if ! module_selection_fingerprint >/dev/null; then
-    ADDITIONALS[ROOT]="${original_root}"
-    return 1
-  fi
-
-  VARIANT_SELECTION_FINGERPRINT="${MODULE_SELECTION_FINGERPRINT}"
-  VARIANT_PATCHED_OTA="${DEVICE_NAME}-${VERSION[GRAPHENEOS]}-${flavor}${debug_suffix}-${VARIANT_SELECTION_FINGERPRINT}-$(git rev-parse --short HEAD)$(dirty_suffix).zip"
-  ADDITIONALS[ROOT]="${original_root}"
-}
-
-function generate_ota_info() {
-  validate_device_name || return 1
-  resolve_root_mode || return 1
-
-  OUTPUTS[PATCHED_OTA_ROOTLESS]=''
-  OUTPUTS[PATCHED_OTA_MAGISK]=''
-  OUTPUTS[OTA_METADATA_ROOTLESS]=''
-  OUTPUTS[OTA_METADATA_MAGISK]=''
-  MODULE_SELECTION_FINGERPRINT_ROOTLESS=''
-  MODULE_SELECTION_FINGERPRINT_MAGISK=''
-
-  case "${RESOLVED_ROOT_MODE}" in
-    rootless)
-      _generate_ota_variant_info rootless || return 1
-      OUTPUTS[PATCHED_OTA]="${VARIANT_PATCHED_OTA}"
-      OUTPUTS[PATCHED_OTA_ROOTLESS]="${VARIANT_PATCHED_OTA}"
-      MODULE_SELECTION_FINGERPRINT="${VARIANT_SELECTION_FINGERPRINT}"
-      MODULE_SELECTION_FINGERPRINT_ROOTLESS="${VARIANT_SELECTION_FINGERPRINT}"
-      ;;
-    magisk)
-      _generate_ota_variant_info magisk || return 1
-      OUTPUTS[PATCHED_OTA]="${VARIANT_PATCHED_OTA}"
-      OUTPUTS[PATCHED_OTA_MAGISK]="${VARIANT_PATCHED_OTA}"
-      MODULE_SELECTION_FINGERPRINT="${VARIANT_SELECTION_FINGERPRINT}"
-      MODULE_SELECTION_FINGERPRINT_MAGISK="${VARIANT_SELECTION_FINGERPRINT}"
-      ;;
-    both)
-      _generate_ota_variant_info rootless || return 1
-      OUTPUTS[PATCHED_OTA]="${VARIANT_PATCHED_OTA}"
-      OUTPUTS[PATCHED_OTA_ROOTLESS]="${VARIANT_PATCHED_OTA}"
-      MODULE_SELECTION_FINGERPRINT="${VARIANT_SELECTION_FINGERPRINT}"
-      MODULE_SELECTION_FINGERPRINT_ROOTLESS="${VARIANT_SELECTION_FINGERPRINT}"
-
-      _generate_ota_variant_info magisk || return 1
-      OUTPUTS[PATCHED_OTA_MAGISK]="${VARIANT_PATCHED_OTA}"
-      MODULE_SELECTION_FINGERPRINT_MAGISK="${VARIANT_SELECTION_FINGERPRINT}"
-
-      # Keep the legacy singular values bound to the primary/rootless output.
-      MODULE_SELECTION_FINGERPRINT="${MODULE_SELECTION_FINGERPRINT_ROOTLESS}"
-      OUTPUTS[OTA_METADATA_ROOTLESS]="${DEVICE_NAME}-rootless.json"
-      OUTPUTS[OTA_METADATA_MAGISK]="${DEVICE_NAME}-magisk.json"
-      ;;
-  esac
 }
 
 function help() {

@@ -91,12 +91,27 @@ if (
   fail "invalid ROOT_MODE was accepted"
 fi
 
-grep -Fq -- '--secondary-output' src/util_functions.sh ||
-  fail "dual patch path does not use the helper secondary output"
-grep -Fq -- '--secondary-patch-arg=--magisk' src/util_functions.sh ||
-  fail "dual patch path does not provide the Magisk secondary plan"
-grep -Fq -- '--skip-custota-tool' src/util_functions.sh ||
-  fail "dual patch path must delegate sidecars to PixeneOS"
+(
+  source src/util_functions.sh
+  RESOLVED_ROOT_MODE=both
+  MAGISK[PREINIT]=sda10
+  OUTPUTS[PATCHED_OTA_MAGISK]='output files/magisk.zip'
+  ROM_PROFILE[CLEAR_VBMETA_FLAGS]=true
+  args=(prefix)
+  append_root_variant_arguments args 'input files/magisk.apk'
+  expected=(prefix --patch-arg=--rootless --skip-custota-tool
+    --secondary-output 'output files/magisk.zip'
+    --secondary-patch-arg=--magisk --secondary-patch-arg 'input files/magisk.apk'
+    --secondary-patch-arg=--magisk-preinit-device --secondary-patch-arg sda10
+    --secondary-patch-arg=--clear-vbmeta-flags)
+  [[ "${#args[@]}" == "${#expected[@]}" ]] || fail "wrong number of paired helper arguments"
+  for i in "${!expected[@]}"; do
+    [[ "${args[i]}" == "${expected[i]}" ]] || fail "incorrect paired helper argument $i"
+  done
+  RESOLVED_ROOT_MODE=unknown
+  if append_root_variant_arguments args ignored; then fail "unknown variant accepted"; fi
+)
+
 grep -Fq 'root-mode:' .github/workflows/build-rom.yml ||
   fail "reusable workflow does not expose root-mode"
 grep -Fq 'publish_ota_pair.sh' .github/workflows/build-rom.yml ||
