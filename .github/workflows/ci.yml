@@ -280,7 +280,7 @@ jobs:
       compatible-sepolicy-patching: true
       allow-unauthorized-adb: false
       microg: true
-      microg-spoof-patch: ${{ startsWith(github.head_ref, 'integration/nightzuku') }}
+      microg-spoof-patch: false # CI only: standard official Companion, no ModOS signer patch
       shizuku: ${{ startsWith(github.head_ref, 'integration/nightzuku') }}
       shizuku-provider: ${{ startsWith(github.head_ref, 'integration/nightzuku') && 'nightzuku' || 'official' }}
       bcr: true
