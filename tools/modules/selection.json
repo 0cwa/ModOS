@@ -3,6 +3,7 @@
     {
       "key": "afsr",
       "config": "afsr",
+      "recipe": {"pdx235": "fixed-on", "shiba": "fixed-on"},
       "health": "afsr",
       "route": "host-tool",
       "selection_field": "SELECTION_MODULE_AFSR",
@@ -11,6 +12,7 @@
     {
       "key": "alterinstaller",
       "config": "alterinstaller",
+      "recipe": {"pdx235": "selectable", "shiba": "selectable"},
       "health": "alterinstaller",
       "route": "signed-zip",
       "helper_id": "alterinstaller",
@@ -22,6 +24,7 @@
     {
       "key": "bcr",
       "config": "bcr",
+      "recipe": {"pdx235": "selectable", "shiba": "excluded"},
       "health": "bcr",
       "route": "signed-zip",
       "helper_id": "bcr",
@@ -34,6 +37,7 @@
     {
       "key": "custota",
       "config": "custota",
+      "recipe": {"pdx235": "selectable", "shiba": "selectable"},
       "health": "custota",
       "route": "signed-zip",
       "helper_id": "custota",
@@ -45,6 +49,7 @@
     {
       "key": "msd",
       "config": "msd",
+      "recipe": {"pdx235": "experimental", "shiba": "selectable"},
       "health": "msd",
       "route": "signed-zip",
       "helper_id": "msd",
@@ -56,6 +61,7 @@
     {
       "key": "oemunlockonboot",
       "config": "oemunlockonboot",
+      "recipe": {"pdx235": "selectable", "shiba": "selectable"},
       "health": "oemunlockonboot",
       "route": "signed-zip",
       "helper_id": "oemunlockonboot",
@@ -67,6 +73,7 @@
     {
       "key": "microg",
       "config": "microg",
+      "recipe": {"pdx235": "selectable", "shiba": "excluded"},
       "health": "microg",
       "route": "catalog-locked",
       "helper_id": "microg",
@@ -78,6 +85,7 @@
     {
       "key": "shizuku",
       "config": "shizuku",
+      "recipe": {"pdx235": "selectable", "shiba": "selectable"},
       "health": "shizuku",
       "route": "catalog-locked",
       "helper_id": "shizuku",
@@ -92,6 +100,7 @@
     {
       "key": "exfatprogs_fsck",
       "config": "exfatprogs_fsck",
+      "recipe": {"pdx235": "selectable", "shiba": "excluded"},
       "health": "exfatprogs_fsck",
       "route": "catalog-locked",
       "helper_id": "exfatprogs-fsck",
@@ -106,6 +115,7 @@
     {
       "key": "fsck_sysfs_sepolicy",
       "config": "fsck_sysfs_sepolicy",
+      "recipe": {"pdx235": "fixed-off", "shiba": "fixed-off"},
       "health": "fsck_sysfs_sepolicy",
       "route": "helper-extension",
       "helper_id": "fsck-sysfs-sepolicy",
@@ -118,6 +128,7 @@
     {
       "key": "boot_animation",
       "config": "boot_animation",
+      "recipe": {"pdx235": "selectable", "shiba": "selectable"},
       "health": "boot_animation",
       "selection_field": "SELECTION_BOOT_ANIMATION",
       "route": "helper-extension",
@@ -131,6 +142,7 @@
     {
       "key": "disable_system_updater",
       "config": "disable_system_updater",
+      "recipe": {"pdx235": "selectable", "shiba": "selectable"},
       "health": "stock_updater",
       "selection_field": "SELECTION_DISABLE_SYSTEM_UPDATER",
       "route": "helper-extension",
@@ -143,6 +155,7 @@
     {
       "key": "microg_spoof_patch",
       "config": "microg_spoof_patch",
+      "recipe": {"pdx235": "selectable", "shiba": "excluded"},
       "health": "microg_spoof_patch",
       "route": "helper-extension",
       "helper_id": "microg-spoof-patch",
@@ -156,6 +169,7 @@
     {
       "key": "snatchlock",
       "config": "snatchlock",
+      "recipe": {"pdx235": "selectable", "shiba": "selectable"},
       "health": "snatchlock",
       "route": "catalog-locked",
       "helper_id": "snatchlock",
