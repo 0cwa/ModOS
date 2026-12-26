@@ -22,6 +22,8 @@ jobs:
           configurationFile: .github/renovate.json5
           token: ${{ github.token }}
         env:
-          LOG_LEVEL: info
+          LOG_LEVEL: debug
+          RENOVATE_BASE_BRANCH_PATTERNS: maintenance/guarded-dependency-review-20261226
+          RENOVATE_USE_BASE_BRANCH_CONFIG: merge
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_DRY_RUN: full
