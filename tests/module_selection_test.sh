@@ -17,7 +17,7 @@ declare -a PREPARE_STAGES=()
 PREPARE_FAILURE=""
 PDX235_MSD_PREPARE_COUNT=0
 LOCKED_INPUTS_VALID="true"
-DIAGNOSTICS_FAILURE=false
+DIAGNOSTICS_STATUS=0
 declare -a DIAGNOSTIC_ARGS=()
 
 python() {
@@ -30,8 +30,7 @@ python() {
     [[ "${1}" == python ]] || fail "unexpected helper interpreter"
     shift
     CAPTURED_ARGS=("$@")
-    [[ "${DIAGNOSTICS_FAILURE}" != true ]]
-    return
+    return "${DIAGNOSTICS_STATUS}"
   fi
 
   if [[ "${1}" == */module-tool.py ]]; then
@@ -259,7 +258,7 @@ reset_fixture() {
   PREPARE_STAGES=()
   PUBLISHER_CHECKS=()
   PUBLISHER_CHECK_FAILURE=false
-  DIAGNOSTICS_FAILURE=false
+  DIAGNOSTICS_STATUS=0
   DIAGNOSTIC_ARGS=()
 }
 
@@ -964,16 +963,54 @@ test_module_verification_failure_blocks_sidecars() (
     fail "Module verification must run before sidecar generation"
 )
 
+test_diagnostic_report_routing() (
+  reset_fixture "diagnostic paths"
+  local source="${WORKDIR}/source ota.zip"
+  local -a helper=(python "path with spaces/patch.py" -- --output "${OUTPUTS[PATCHED_OTA]}")
+  local -a common=(src/build_diagnostics.py --source-ota "$source" --output-ota "${OUTPUTS[PATCHED_OTA]}")
+  local -a expected
+  unset MODOS_BUILD_DIAGNOSTICS_DIR
+  ADDITIONALS[MSD]=false
+  ADDITIONALS[MICROG]=false
+  RESOLVED_ROOT_MODE=magisk
+  run_patch_helper_with_diagnostics "$source" "${helper[@]}"
+  expected=("${common[@]}" --report "$WORKDIR/diagnostics/build-diagnostics.json"
+    --summary "$WORKDIR/diagnostics/build-diagnostics.md" -- "${helper[@]}")
+  assert_array_equals expected DIAGNOSTIC_ARGS "single OTA without module reports"
+
+  ROM_FAMILY=lineageos
+  DEVICE_NAME=pdx235
+  RESOLVED_ROOT_MODE=both
+  OUTPUTS[PATCHED_OTA_MAGISK]="$WORKDIR/secondary ota.zip"
+  ADDITIONALS[MSD]=true
+  ADDITIONALS[MICROG]=true
+  MODOS_BUILD_DIAGNOSTICS_DIR="$WORKDIR/custom reports"
+  run_patch_helper_with_diagnostics "$source" "${helper[@]}"
+  local -a paired=("${common[@]}" --report "$MODOS_BUILD_DIAGNOSTICS_DIR/build-diagnostics.json"
+    --summary "$MODOS_BUILD_DIAGNOSTICS_DIR/build-diagnostics.md"
+    --output-ota "${OUTPUTS[PATCHED_OTA_MAGISK]}" --msd-selected)
+  expected=("${paired[@]}" --bind-microg-report "${OUTPUTS[PATCHED_OTA]}.microg-patch-report.json" -- "${helper[@]}")
+  assert_array_equals expected DIAGNOSTIC_ARGS "paired pdx235 module reports"
+
+  DEVICE_NAME=other
+  run_patch_helper_with_diagnostics "$source" "${helper[@]}"
+  expected=("${paired[@]}" -- "${helper[@]}")
+  assert_array_equals expected DIAGNOSTIC_ARGS "microG binding is device-specific"
+)
+
 test_diagnostic_failure_blocks_postflight_and_sidecars() (
   reset_fixture diagnostic-failure
   ROOT_MODE=both
   MAGISK[PREINIT]=sda10
   OUTPUTS[PATCHED_OTA_MAGISK]="${WORKDIR}/patched-magisk.zip"
-  DIAGNOSTICS_FAILURE=true
+  DIAGNOSTICS_STATUS=47
   verify_requested_root_outputs() { touch "${WORKDIR}/unexpected-postflight"; }
   generate_custota_variant_sidecars() { touch "${WORKDIR}/unexpected-sidecar"; }
-  if patch_ota >/dev/null 2>&1; then
-    fail 'Rejected helper diagnostics allowed patch completion'
+  local status=0
+  patch_ota >/dev/null 2>&1 || status=$?
+  [[ "$status" == "$DIAGNOSTICS_STATUS" ]] || fail "Diagnostic status lost, got $status"
+  if compgen -G "$WORKDIR/helper-scratch.*" >/dev/null; then
+    fail "Empty scratch retained after diagnostic failure"
   fi
   [[ "${#DIAGNOSTIC_ARGS[@]}" -gt 0 ]] || fail 'Diagnostic guard was not invoked'
   [[ ! -e "${WORKDIR}/unexpected-postflight" && ! -e "${WORKDIR}/unexpected-sidecar" ]] ||
@@ -1130,6 +1167,7 @@ test_pdx235_publisher_preflight
 test_pdx235_existing_output_prevents_patch_skip
 test_pdx235_secondary_verification_failure_blocks_sidecars
 test_module_verification_failure_blocks_sidecars
+test_diagnostic_report_routing
 test_diagnostic_failure_blocks_postflight_and_sidecars
 test_existing_grapheneos_output_cannot_bypass_diagnostics
 test_helper_uses_build_filesystem_scratch
