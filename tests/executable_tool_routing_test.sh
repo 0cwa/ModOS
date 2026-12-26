@@ -305,6 +305,72 @@ assert " tool ..." in result.stdout
 PYTEST
 )
 
+# Fake the OTA extractor and filesystem reader, not the digest check.
+test_nightzuku_checks_both_finished_outputs() (
+  WORKDIR="$TEST_ROOT/nightzuku outputs"
+  mkdir -p "$WORKDIR"
+  ADDITIONALS[BOOT_ANIMATION]=false
+  SHIZUKU_PROVIDER=nightzuku
+  ADDITIONALS[SHIZUKU]=true
+  RESOLVED_ROOT_MODE=both
+  OUTPUTS[PATCHED_OTA_ROOTLESS]="$WORKDIR/rootless.zip"
+  OUTPUTS[PATCHED_OTA_MAGISK]="$WORKDIR/magisk.zip"
+  printf '%s' nightzuku >"${OUTPUTS[PATCHED_OTA_ROOTLESS]}"
+  printf '%s' official >"${OUTPUTS[PATCHED_OTA_MAGISK]}"
+  hash="$(printf '%s' nightzuku | sha256sum)"
+  printf '{"modules":[{"artifacts":[{"id":"manager-apk","sha256":"%s"}]}]}' "${hash%% *}" >"$WORKDIR/lock.json"
+  shizuku_provider_lock() { printf '%s\n' "$WORKDIR/lock.json"; }
+  run_executable_tool() {
+    case "$1" in
+      avbroot) cp -- "$5" "$7/product.img" ;;
+      afsr) mkdir -p -- "$8/app/Shizuku"; cp -- "$4" "$8/app/Shizuku/Shizuku.apk" ;;
+      *) return 1 ;;
+    esac
+  }
+  if verify_requested_module_outputs; then
+    fail "Nightzuku verification accepted an official APK in the Magisk output"
+  fi
+  printf '%s' nightzuku >"${OUTPUTS[PATCHED_OTA_MAGISK]}"
+  verify_requested_module_outputs || fail "Nightzuku verification rejected both reviewed APKs"
+)
+
+test_module_output_selection_and_cleanup() (
+  WORKDIR="$TEST_ROOT/module outputs"
+  mkdir -p "$WORKDIR"
+  ADDITIONALS[BOOT_ANIMATION]=true
+  ADDITIONALS[SHIZUKU]=false
+  OUTPUTS[PATCHED_OTA]="$WORKDIR/single.zip"
+  OUTPUTS[PATCHED_OTA_ROOTLESS]="$WORKDIR/rootless.zip"
+  OUTPUTS[PATCHED_OTA_MAGISK]="$WORKDIR/magisk.zip"
+  verify_boot_animation_ota() {
+    echo "$1" >>"$WORKDIR/checked"
+    [[ "$1" != "${OUTPUTS[PATCHED_OTA_MAGISK]}" ]]
+  }
+  for RESOLVED_ROOT_MODE in rootless magisk; do
+    : >"$WORKDIR/checked"
+    verify_requested_module_outputs || fail "Rejected single $RESOLVED_ROOT_MODE output"
+    assert_file_equals "${OUTPUTS[PATCHED_OTA]}" "$WORKDIR/checked"
+  done
+
+  RESOLVED_ROOT_MODE=both
+  : >"$WORKDIR/checked"
+  touch "$WORKDIR"/{rootless,magisk}.zip{,.csig}
+  if verify_requested_module_outputs; then
+    fail "Accepted a failed Magisk boot animation check"
+  fi
+  assert_file_equals "$WORKDIR/rootless.zip"$'\n'"$WORKDIR/magisk.zip" "$WORKDIR/checked"
+  [[ -f "$WORKDIR/rootless.zip" && -f "$WORKDIR/rootless.zip.csig" &&
+     ! -e "$WORKDIR/magisk.zip" && ! -e "$WORKDIR/magisk.zip.csig" ]] ||
+    fail "Boot animation failure must remove only the failed OTA and signature"
+
+  RESOLVED_ROOT_MODE=unknown
+  : >"$WORKDIR/checked"
+  if verify_requested_module_outputs; then fail "Accepted unknown output mode"; fi
+  ADDITIONALS[BOOT_ANIMATION]=false
+  verify_requested_module_outputs || fail "Disabled checks required an output mode"
+  [[ ! -s "$WORKDIR/checked" ]] || fail "Inspected an unexpected output"
+)
+
 test_boot_animation_verification_uses_authenticated_runner() (
   local root="${TEST_ROOT}/boot-animation runner"
   WORKDIR="${root}/work"
@@ -456,6 +522,8 @@ test_repeated_env_setup_removes_disabled_tool_bindings
 test_runner_constructs_exact_fd_bound_command
 test_helper_runner_prefix_survives_cwd_and_path_changes
 test_boot_animation_verification_uses_authenticated_runner
+test_nightzuku_checks_both_finished_outputs
+test_module_output_selection_and_cleanup
 test_runner_failure_prevents_generate_keys_fallback_execution
 test_pixene_avbroot_calls_preserve_exact_arguments
 test_legacy_acquisition_rejects_locked_executables

@@ -98,33 +98,4 @@ for variant in official nightzuku; do
   [[ "$actual" == "$variant" ]] || fail "hosted provider $variant became $actual"
 done
 
-# Fake the OTA extractor and filesystem reader, not the digest check.
-(
-  source src/util_functions.sh
-  WORKDIR="$(mktemp -d)"
-  trap 'rm -rf -- "$WORKDIR"' EXIT
-  SHIZUKU_PROVIDER=nightzuku
-  ADDITIONALS[SHIZUKU]=true
-  RESOLVED_ROOT_MODE=both
-  OUTPUTS[PATCHED_OTA_ROOTLESS]="$WORKDIR/rootless.zip"
-  OUTPUTS[PATCHED_OTA_MAGISK]="$WORKDIR/magisk.zip"
-  printf '%s' nightzuku >"${OUTPUTS[PATCHED_OTA_ROOTLESS]}"
-  printf '%s' official >"${OUTPUTS[PATCHED_OTA_MAGISK]}"
-  hash="$(printf '%s' nightzuku | sha256sum)"
-  printf '{"modules":[{"artifacts":[{"id":"manager-apk","sha256":"%s"}]}]}' "${hash%% *}" >"$WORKDIR/lock.json"
-  shizuku_provider_lock() { printf '%s\n' "$WORKDIR/lock.json"; }
-  run_executable_tool() {
-    case "$1" in
-      avbroot) cp -- "$5" "$7/product.img" ;;
-      afsr) mkdir -p -- "$8/app/Shizuku"; cp -- "$4" "$8/app/Shizuku/Shizuku.apk" ;;
-      *) return 1 ;;
-    esac
-  }
-  if verify_requested_nightzuku_outputs; then
-    fail "Nightzuku verification accepted an official APK in the Magisk output"
-  fi
-  printf '%s' nightzuku >"${OUTPUTS[PATCHED_OTA_MAGISK]}"
-  verify_requested_nightzuku_outputs || fail "Nightzuku verification rejected both reviewed APKs"
-)
-
 echo "declarations configuration tests passed"

@@ -950,6 +950,20 @@ test_pdx235_secondary_verification_failure_blocks_sidecars() (
     fail "sidecar generated after secondary verification failure"
 )
 
+test_module_verification_failure_blocks_sidecars() (
+  reset_fixture module-verification-failure
+  ROOT_MODE=both
+  MAGISK[PREINIT]=sda10
+  OUTPUTS[PATCHED_OTA_MAGISK]="${WORKDIR}/patched-magisk.zip"
+  verify_requested_nightzuku_outputs() { touch "${WORKDIR}/verified"; return 1; }
+  generate_custota_variant_sidecars() { touch "${WORKDIR}/unexpected-sidecar"; }
+  if patch_ota >/dev/null 2>&1; then
+    fail "Failed module verification allowed patch completion"
+  fi
+  [[ -e "${WORKDIR}/verified" && ! -e "${WORKDIR}/unexpected-sidecar" ]] ||
+    fail "Module verification must run before sidecar generation"
+)
+
 test_diagnostic_failure_blocks_postflight_and_sidecars() (
   reset_fixture diagnostic-failure
   ROOT_MODE=both
@@ -1115,6 +1129,7 @@ test_care_map_compatibility_scope
 test_pdx235_publisher_preflight
 test_pdx235_existing_output_prevents_patch_skip
 test_pdx235_secondary_verification_failure_blocks_sidecars
+test_module_verification_failure_blocks_sidecars
 test_diagnostic_failure_blocks_postflight_and_sidecars
 test_existing_grapheneos_output_cannot_bypass_diagnostics
 test_helper_uses_build_filesystem_scratch
