@@ -15,7 +15,9 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[2]
 ARGUMENTS = 'src/modules/arguments.sh'
 PREPARATION = 'src/modules/prepare.sh'
+MAPPINGS = 'src/modules/mappings.sh'
 SOURCES = (
+    MAPPINGS, 'src/modules/acquisition.sh',
     ARGUMENTS, PREPARATION,
     'src/config_schema.sh', 'src/util_functions.sh', 'src/rom_profiles.sh',
     'src/ci/selection_variant.sh', '.github/workflows/build-rom.yml',
@@ -66,6 +68,59 @@ def function_body(text, name):
     return match[1]
 
 
+def render_mappings(modules):
+    """Emit only validated identifiers, never shell expressions from the index."""
+    cli, catalog, downloads = {}, {}, {}
+    fields, extensions = [], []
+    seen_ids, seen_fields = set(), set()
+    for m in modules:
+        key, route, field = m['key'], m['route'], m['selection_field']
+        if not re.fullmatch(r'[a-z][a-z0-9_]*', key):
+            raise ValueError('invalid module key')
+        flag = key.upper()
+        if not re.fullmatch(r'SELECTION_[A-Z0-9_]+', field) or field in seen_fields:
+            raise ValueError(f'{key}: invalid or duplicate selection field')
+        seen_fields.add(field)
+        fields.append(f'{flag}:{field}')
+        if m.get('extension_adapter'):
+            extensions.append(flag)
+        helper = m.get('helper_id')
+        if helper is not None:
+            if not re.fullmatch(r'[a-z][a-z0-9-]*', helper) or helper in seen_ids:
+                raise ValueError(f'{key}: invalid or duplicate helper ID')
+            seen_ids.add(helper)
+        if route == 'signed-zip' and helper != key:
+            raise ValueError(f'{key}: signed ZIP name must match its acquisition flag')
+        # The local catalog adapters are catalog-legacy. Built-in microG
+        # consumes only the locked profile and has no legacy CLI marker.
+        uses_cli = route in {'signed-zip', 'local-adapter', 'helper-extension'} or (
+            route == 'catalog-locked' and bool(m.get('extension_adapter')))
+        for order, table, needed in (
+            ('cli_order', cli, uses_cli),
+            ('catalog_order', catalog, route == 'catalog-locked'),
+            ('download_order', downloads, route == 'signed-zip'),
+        ):
+            if not needed and order not in m:
+                continue
+            rank = m.get(order)
+            if not needed or not helper or type(rank) is not int or rank < 1 or rank in table:
+                raise ValueError(f'{key}: missing, duplicate or unexpected {order}')
+            table[rank] = helper if order == 'download_order' else f'{helper}:{flag}'
+
+    def ordered(table):
+        return [table[i] for i in sorted(table)]
+
+    lines = ['#!/usr/bin/env bash', '# SPDX-License-Identifier: AGPL-3.0-or-later',
+             '# Generated from tools/modules/selection.json by check_selection.py --write.']
+    for name, entries in [('CLI', ordered(cli)), ('CATALOG', ordered(catalog)),
+                          ('SIGNED_ZIPS', ordered(downloads)), ('EXTENSIONS', extensions),
+                          ('FIELDS', fields)]:
+        lines.extend(['', f'declare -ga MODOS_{name}=('])
+        lines.extend(f'  "{item}"' for item in entries)
+        lines.append(')')
+    return '\n'.join(lines) + '\n'
+
+
 def check_sources(root, data, sources):
     if data.get('schema_version') != 1:
         raise ValueError('unsupported selection index schema')
@@ -80,12 +135,8 @@ def check_sources(root, data, sources):
 
     setup = sources[PREPARATION]
     argument_body = function_body(sources[ARGUMENTS], 'append_enabled_module_arguments')
-    actual_arguments = re.findall(r'"([a-z0-9-]+):([A-Z0-9_]+)"', argument_body)
-    expected_arguments = {(m['helper_id'], m['key'].upper()) for m in modules
-                          if m['route'] in {'signed-zip', 'local-adapter', 'helper-extension'}
-                          or (m['route'] == 'catalog-locked' and m.get('helper_cli'))}
-    if len(actual_arguments) != len(set(actual_arguments)) or set(actual_arguments) != expected_arguments:
-        raise ValueError('helper argument routing differs from selection index')
+    if 'MODOS_CLI[@]' not in argument_body or 'MODOS_SIGNED_ZIPS[@]' not in sources['src/modules/acquisition.sh']:
+        raise ValueError('missing generated argument or acquisition routing')
 
     extension = json.loads(sources['tools/modules/adapter_extension.json'])
     extension_adapters = {item['id']: item for item in extension['adapters']}
@@ -149,6 +200,9 @@ def check_sources(root, data, sources):
 
     profiles = sources['src/rom_profiles.sh']
     fingerprint = function_body(profiles, 'module_selection_fingerprint')
+    if 'MODOS_FIELDS[@]' not in fingerprint or \
+            '''printf -v "$field" '%s' "${ADDITIONALS[$flag]}"''' not in fingerprint:
+        raise ValueError('missing generated fingerprint assignment')
     variant = function_body(sources['src/ci/selection_variant.sh'], 'selection_variant_manifest')
     health_source = ast.parse(sources['src/device/check_pdx235_modules.py'])
     health_registry = {}
@@ -177,7 +231,6 @@ def check_sources(root, data, sources):
         if not env or not re.search(r'\binputs\.' + re.escape(toggle) + r'(?![\w-])', env[1]):
             raise ValueError(f'{key}: missing workflow environment forwarding')
         field = m['selection_field']
-        assignment = f'{field}="${{ADDITIONALS[{flag}]}}"'
         serialized = f'"{m["identity_key"]}=${{{field}}}"'
         if m.get('identity_encoding') == 'enabled-only':
             serialized = f'{m["identity_key"]}=true'
@@ -185,7 +238,7 @@ def check_sources(root, data, sources):
             enabled_variant = variant.replace(f'${{{field}:-false}}', f'${{{field}}}')
             if enabled_guard not in enabled_variant:
                 raise ValueError(f'{key}: missing enabled-only identity guard')
-        if assignment not in fingerprint or serialized not in variant:
+        if serialized not in variant:
             raise ValueError(f'{key}: missing fingerprint assignment/serialization')
         required = re.search(r'local -a required_fields=\((.*?)\n  \)', variant, re.S)
         if m.get('identity_encoding') != 'enabled-only' and (
@@ -201,10 +254,8 @@ def check_sources(root, data, sources):
             preparation = m['prepare']
             if preparation == 'prepare_locked_catalog_modules':
                 function_body(setup, preparation)
-                toggle_ref = f'${{ADDITIONALS[{flag}]}}'
-                fallback_ref = f'${{ADDITIONALS[{flag}]:-false}}'
-                selection = f'[[ "{toggle_ref}" == true ]] && selected_modules+=({m["helper_id"]})'
-                if selection not in locked_prepare.replace(fallback_ref, toggle_ref):
+                if 'selected_catalog_modules selected_modules' not in locked_prepare or \
+                        'MODOS_CATALOG[@]' not in function_body(setup, 'selected_catalog_modules'):
                     raise ValueError(f'{key}: locked catalog selection is not consumed')
             else:
                 function_body(setup, preparation)
@@ -231,15 +282,25 @@ def check_sources(root, data, sources):
             'adapter_extension_sha256=${SELECTION_ADAPTER_EXTENSION_SHA256}' not in variant:
         raise ValueError('missing adapter extension selection identity')
 
+    if sources[MAPPINGS] != render_mappings(modules):
+        raise ValueError('stale module mappings: run python3 tools/modules/check_selection.py --write')
 
-def check(root=ROOT, index_path=None):
+
+def check(root=ROOT, index_path=None, write=False):
     data = json.loads((index_path or root / 'tools/modules/selection.json').read_text())
-    check_sources(root, data, {path: (root / path).read_text() for path in SOURCES})
+    sources = {path: (root / path).read_text() for path in SOURCES if path != MAPPINGS}
+    sources[MAPPINGS] = render_mappings(data['modules']) if write else (root / MAPPINGS).read_text()
+    check_sources(root, data, sources)
+    if write:
+        (root / MAPPINGS).write_text(sources[MAPPINGS])
 
 
 if __name__ == '__main__':
     try:
-        check(index_path=Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+        if sys.argv[1:] == ['--write']:
+            check(write=True)
+        else:
+            check(index_path=Path(sys.argv[1]) if len(sys.argv) > 1 else None)
     except (ValueError, KeyError, TypeError, OSError, SyntaxError) as exc:
         print(f'module selection contract: {exc}', file=sys.stderr)
         sys.exit(1)

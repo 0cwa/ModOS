@@ -15,7 +15,9 @@
       "route": "signed-zip",
       "helper_id": "alterinstaller",
       "selection_field": "SELECTION_MODULE_ALTERINSTALLER",
-      "identity_key": "module.alterinstaller"
+      "identity_key": "module.alterinstaller",
+      "cli_order": 5,
+      "download_order": 1
     },
     {
       "key": "bcr",
@@ -25,7 +27,9 @@
       "helper_id": "bcr",
       "profile": "lineageos-only",
       "selection_field": "SELECTION_MODULE_BCR",
-      "identity_key": "module.bcr"
+      "identity_key": "module.bcr",
+      "cli_order": 3,
+      "download_order": 4
     },
     {
       "key": "custota",
@@ -34,7 +38,9 @@
       "route": "signed-zip",
       "helper_id": "custota",
       "selection_field": "SELECTION_MODULE_CUSTOTA",
-      "identity_key": "module.custota"
+      "identity_key": "module.custota",
+      "cli_order": 1,
+      "download_order": 2
     },
     {
       "key": "msd",
@@ -43,7 +49,9 @@
       "route": "signed-zip",
       "helper_id": "msd",
       "selection_field": "SELECTION_MODULE_MSD",
-      "identity_key": "module.msd"
+      "identity_key": "module.msd",
+      "cli_order": 2,
+      "download_order": 3
     },
     {
       "key": "oemunlockonboot",
@@ -52,7 +60,9 @@
       "route": "signed-zip",
       "helper_id": "oemunlockonboot",
       "selection_field": "SELECTION_MODULE_OEMUNLOCKONBOOT",
-      "identity_key": "module.oemunlockonboot"
+      "identity_key": "module.oemunlockonboot",
+      "cli_order": 4,
+      "download_order": 5
     },
     {
       "key": "microg",
@@ -62,7 +72,8 @@
       "helper_id": "microg",
       "prepare": "prepare_locked_catalog_modules",
       "selection_field": "SELECTION_MODULE_MICROG",
-      "identity_key": "module.microg"
+      "identity_key": "module.microg",
+      "catalog_order": 1
     },
     {
       "key": "shizuku",
@@ -73,9 +84,10 @@
       "prepare": "prepare_locked_catalog_modules",
       "selection_field": "SELECTION_MODULE_SHIZUKU",
       "identity_key": "module.shizuku",
-      "helper_cli": true,
       "extension_adapter": "shizuku",
-      "local_prepare": "prepare_shizuku_module"
+      "local_prepare": "prepare_shizuku_module",
+      "cli_order": 9,
+      "catalog_order": 2
     },
     {
       "key": "exfatprogs_fsck",
@@ -86,9 +98,10 @@
       "prepare": "prepare_locked_catalog_modules",
       "selection_field": "SELECTION_MODULE_EXFATPROGS_FSCK",
       "identity_key": "module.exfatprogs-fsck",
-      "helper_cli": true,
       "extension_adapter": "exfatprogs-fsck",
-      "local_prepare": "prepare_exfatprogs_fsck_module"
+      "local_prepare": "prepare_exfatprogs_fsck_module",
+      "cli_order": 12,
+      "catalog_order": 4
     },
     {
       "key": "fsck_sysfs_sepolicy",
@@ -99,7 +112,8 @@
       "prepare": "prepare_fsck_sysfs_sepolicy_module",
       "selection_field": "SELECTION_MODULE_FSCK_SYSFS_SEPOLICY",
       "identity_key": "module.fsck-sysfs-sepolicy",
-      "extension_adapter": "fsck-sysfs-sepolicy"
+      "extension_adapter": "fsck-sysfs-sepolicy",
+      "cli_order": 11
     },
     {
       "key": "boot_animation",
@@ -111,7 +125,8 @@
       "prepare": "prepare_boot_animation_module",
       "identity_key": "boot_animation",
       "identity_encoding": "enabled-only",
-      "extension_adapter": "boot-animation"
+      "extension_adapter": "boot-animation",
+      "cli_order": 8
     },
     {
       "key": "disable_system_updater",
@@ -122,7 +137,8 @@
       "helper_id": "disable-system-updater",
       "prepare": "prepare_disable_system_updater_module",
       "identity_key": "disable_system_updater",
-      "extension_adapter": "disable-system-updater"
+      "extension_adapter": "disable-system-updater",
+      "cli_order": 6
     },
     {
       "key": "microg_spoof_patch",
@@ -134,7 +150,8 @@
       "selection_field": "SELECTION_MODULE_MICROG_SPOOF_PATCH",
       "identity_key": "module.microg-spoof-patch",
       "identity_encoding": "enabled-only",
-      "extension_adapter": "microg-spoof-patch"
+      "extension_adapter": "microg-spoof-patch",
+      "cli_order": 7
     },
     {
       "key": "snatchlock",
@@ -146,8 +163,9 @@
       "selection_field": "SELECTION_MODULE_SNATCHLOCK",
       "identity_key": "module.snatchlock",
       "identity_encoding": "enabled-only",
-      "helper_cli": true,
-      "extension_adapter": "snatchlock"
+      "extension_adapter": "snatchlock",
+      "cli_order": 10,
+      "catalog_order": 3
     }
   ],
   "schema_version": 1

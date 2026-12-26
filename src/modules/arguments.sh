@@ -10,22 +10,7 @@ function append_enabled_module_arguments() {
   local -n args_ref="${args_name}"
   local entry module flag
   local -a enabled_modules=()
-  local -a module_entries=(
-    "custota:CUSTOTA"
-    "msd:MSD"
-    "bcr:BCR"
-    "oemunlockonboot:OEMUNLOCKONBOOT"
-    "alterinstaller:ALTERINSTALLER"
-    "disable-system-updater:DISABLE_SYSTEM_UPDATER"
-    "microg-spoof-patch:MICROG_SPOOF_PATCH"
-    "boot-animation:BOOT_ANIMATION"
-    "shizuku:SHIZUKU"
-    "snatchlock:SNATCHLOCK"
-    "fsck-sysfs-sepolicy:FSCK_SYSFS_SEPOLICY"
-    "exfatprogs-fsck:EXFATPROGS_FSCK"
-  )
-
-  for entry in "${module_entries[@]}"; do
+  for entry in "${MODOS_CLI[@]}"; do
     module="${entry%%:*}"
     flag="${entry#*:}"
 

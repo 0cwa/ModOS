@@ -12,14 +12,7 @@ function prepare_adapter_extension() {
     "${DEVICE_NAME:-}" == pdx235 ]]; then
     pdx235_msd_enabled=true
   fi
-  if [[ "${ADDITIONALS[BOOT_ANIMATION]}" != true &&
-    "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" != true &&
-    "${ADDITIONALS[MICROG_SPOOF_PATCH]}" != true &&
-    "${ADDITIONALS[SHIZUKU]}" != true &&
-    "${ADDITIONALS[SNATCHLOCK]:-false}" != true &&
-    "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" != true &&
-    "${ADDITIONALS[EXFATPROGS_FSCK]}" != true &&
-    "${pdx235_msd_enabled}" != true ]]; then
+  if ! module_extension_requested "${pdx235_msd_enabled}"; then
     ADAPTER_EXTENSION_PATH=''
     return 0
   fi
@@ -314,11 +307,21 @@ function prepare_exfatprogs_fsck_module() {
   export PIXENEOS_EXFATPROGS_PACKAGE_PATH="${expected_package}"
 }
 
+function selected_catalog_modules() {
+  local -n result="$1"
+  local entry
+  result=()
+  for entry in "${MODOS_CATALOG[@]}"; do
+    if [[ "${ADDITIONALS[${entry#*:}]:-false}" == true ]]; then
+      result+=("${entry%%:*}")
+    fi
+  done
+}
+
 function locked_catalog_requested() {
-  [[ "${ADDITIONALS[MICROG]}" == 'true' ||
-    "${ADDITIONALS[SHIZUKU]}" == 'true' ||
-    "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
-    "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ]]
+  local -a selected=()
+  selected_catalog_modules selected
+  (("${#selected[@]}" > 0))
 }
 
 # Resolve and acquire locked catalog inputs before exposing them to the
@@ -332,10 +335,7 @@ function prepare_locked_catalog_modules() {
   local -a lock_paths=() selected_modules=()
   local -a enabled_modules=()
 
-  [[ "${ADDITIONALS[MICROG]}" == true ]] && selected_modules+=(microg)
-  [[ "${ADDITIONALS[SHIZUKU]}" == true ]] && selected_modules+=(shizuku)
-  [[ "${ADDITIONALS[SNATCHLOCK]:-false}" == true ]] && selected_modules+=(snatchlock)
-  [[ "${ADDITIONALS[EXFATPROGS_FSCK]}" == true ]] && selected_modules+=(exfatprogs-fsck)
+  selected_catalog_modules selected_modules
   ((${#selected_modules[@]})) || return 0
 
   if [[ ! "${ROM_OTA_API_LEVEL:-}" =~ ^[1-9][0-9]*$ ]]; then
