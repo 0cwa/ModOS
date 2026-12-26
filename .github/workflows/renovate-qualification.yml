@@ -1,0 +1,27 @@
+name: Renovate read-only qualification
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/renovate-qualification.yml'
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  dry-run:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'qualify/guarded-dependency-review-20261226'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run exact proposed Renovate action without write access
+        uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
+        with:
+          configurationFile: .github/renovate.json5
+          token: ${{ github.token }}
+        env:
+          LOG_LEVEL: info
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_DRY_RUN: full
