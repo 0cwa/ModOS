@@ -1,0 +1,7 @@
+{
+  "version": 2,
+  "full": {
+    "location_ota": "https://github.com/0cwa/ModOS/releases/download/2026121600/shiba-2026121600-rootless-d658b2ac0f178b01757508d7d1d853e443887ad109a8b6ff628e6cd68c14db3e-9f5f725.zip",
+    "location_csig": "https://github.com/0cwa/ModOS/releases/download/2026121600/shiba-2026121600-rootless-d658b2ac0f178b01757508d7d1d853e443887ad109a8b6ff628e6cd68c14db3e-9f5f725.zip.csig"
+  }
+}
