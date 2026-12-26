@@ -126,3 +126,37 @@ See [executable-tool trust](executable-tool-trust.md),
 [sepatch delta](../src/exfatprogs_sepolicy/vendor/sepatch/MODOS_PATCH.md)
 for the existing evidence and the checks that a future upstream replacement
 must preserve.
+
+## Fork drift reports
+
+Open the **Fork drift (advisory)** run summary on a pull request. The workflow
+checks out the base revision, reads proposed files as Git objects and skips
+a stale PR head. A report first becomes available once the generator is on
+the target branch. The comparison starts at the common ancestor so changes
+made only on the target branch don't count against the PR. Both sides use
+the same [reviewed PixeneOS revision](../tools/compat/pixeneos.json).
+A rename appears as removal and addition. Area labels are path-based hints.
+The first 80 paths are shown, with shared changes first.
+
+Every Monday at 06:27 UTC, or on manual dispatch, the workflow compares
+PixeneOS main with the reviewed revision. Inspect paths changed on both sides
+first. Version hints cover recognized declarations and the AFSR and avbroot
+locks. Check action revisions, helper compatibility, publisher identity and
+output evidence separately. The workflow has read-only access and writes
+only to its run summary.
+
+To reproduce locally, use a trusted ModOS checkout with complete history.
+The generator reads the baseline from that checkout even for historical
+comparisons. Fetch PixeneOS once if the required Git objects are missing.
+
+```sh
+git fetch --no-tags https://github.com/pixincreate/PixeneOS.git refs/heads/main
+python3 tools/compat/fork_drift.py --latest FETCH_HEAD
+python3 tools/compat/fork_drift.py --base 581c6bc^ --head 581c6bc
+```
+
+A missing object or rewritten upstream history produces an unknown result
+and a failed report. Investigate before updating the pin. After reviewing
+every incoming change, record what was adopted, retained or deferred and
+why, then update the revision and evidence link together. Never advance the
+pin just to clear the report.

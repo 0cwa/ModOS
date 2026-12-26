@@ -1,0 +1,55 @@
+name: Fork drift (advisory)
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  schedule:
+    - cron: '27 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-drift-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the trusted report code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare Git objects without checking out proposed code
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          if [[ ! -f tools/compat/fork_drift.py ]]; then
+            echo 'Fork report pending installation on the base branch.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          trap 'echo "Fork drift unknown. Check the fetch and comparison logs." >> "$GITHUB_STEP_SUMMARY"' ERR
+          upstream=$(python3 -c 'import json; print(json.load(open("tools/compat/pixeneos.json"))["repository"])')
+          git fetch --no-tags --no-recurse-submodules "$upstream" refs/heads/main
+          latest=$(git rev-parse FETCH_HEAD)
+          if [[ -n "$PR_NUMBER" ]]; then
+            git fetch --no-tags --no-recurse-submodules origin "refs/pull/$PR_NUMBER/head"
+            if [[ "$(git rev-parse FETCH_HEAD)" != "$EXPECTED_HEAD" ]]; then
+              echo 'PR head changed. Skipping this stale run.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            mode=(--head "$EXPECTED_HEAD")
+          else
+            mode=(--latest "$latest")
+          fi
+          trap - ERR
+          python3 tools/compat/fork_drift.py "${mode[@]}" >> "$GITHUB_STEP_SUMMARY"

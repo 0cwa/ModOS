@@ -267,6 +267,7 @@ jobs:
           bash tests/rom_contract_test.sh
           bash tests/module_selection_test.sh
           python3 tools/modules/check_selection.py
+          python3 tests/fork_drift_test.py
           python3 tests/module_selection_contract_test.py
           python3 tests/compose_locked_inputs_test.py
           python3 tests/adapter_extension_staging_test.py
