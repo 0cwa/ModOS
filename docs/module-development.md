@@ -205,3 +205,12 @@ choices, fixed values, selection prerequisites and warnings are a projection
 for local clients. Enabling a scheduled default outside that projection
 fails export. Check preset changes against the corresponding builder guards
 and device restrictions. A scheduled default is not proof of device acceptance.
+
+Each entry in [selection.json](../tools/modules/selection.json) needs a
+`recipe` decision for every supported device. Use `excluded` until the
+module has been reviewed for that device. Use `selectable` for a normal
+choice or `experimental` for a choice that needs a warning. A `fixed-on`
+or `fixed-off` value must match the effective preset and cannot be changed
+by the recipe user. Missing decisions, unknown devices and inconsistent
+fixed values stop export. These settings control the local recipe UI.
+The ROM policy and helper still enforce build and artifact requirements.

@@ -17,12 +17,36 @@ def read(path):
     return json.loads((ROOT / path).read_text())
 
 
-def recipe_policy(modules, revision):
+TARGETS = {"pdx235": "lineageos", "shiba": "grapheneos"}
+
+
+def reviewed_recipes(entries):
+    recipes = {}
+    for entry in entries:
+        key, modes = entry["key"], entry.get("recipe")
+        if not isinstance(modes, dict) or modes.keys() != TARGETS.keys():
+            raise ValueError(f"{key}: explicit recipe eligibility required for every device")
+        for device, mode in modes.items():
+            if mode not in ("selectable", "experimental", "excluded", "fixed-on", "fixed-off"):
+                raise ValueError(f"{key}: unknown recipe eligibility for {device}")
+            if mode in ("excluded", "fixed-off"):
+                continue
+            # A recipe can narrow the builder's supported targets, never expand them.
+            family = TARGETS[device]
+            if family != "lineageos" and (entry.get("profile") == "lineageos-only" or
+                                          key in {"microg", "microg_spoof_patch"}):
+                raise ValueError(f"{key}: recipe conflicts with LineageOS restriction")
+            if key in {"exfatprogs_fsck", "fsck_sysfs_sepolicy"} and (family, device) != ("lineageos", "pdx235"):
+                raise ValueError(f"{key}: recipe requires LineageOS pdx235")
+        recipes[key] = modes
+    return recipes
+
+
+def recipe_policy(modules, recipes, revision):
     """Project reviewed local presets, without widening the builder's output policy."""
     profiles = {}
-    fixed = {"afsr", "fsck_sysfs_sepolicy"}
     requires = {"microg_spoof_patch": ["microg"]}
-    for family, device in (("lineageos", "pdx235"), ("grapheneos", "shiba")):
+    for device, family in TARGETS.items():
         path = f".github/schedules/{family}-{device}.toml"
         schedule = tomllib.loads(git("show", f"{revision}:{path}"))
         target, build = schedule["device"], schedule["build"]
@@ -30,21 +54,24 @@ def recipe_policy(modules, revision):
             raise ValueError(f"Unexpected target in {path}")
         enabled = set()
         allowed = []
+        experimental = []
         fixed_values = {}
         for key, module in modules.items():
             value = build.get(module["tomlKey"], module["default"])
             if type(value) is not bool:
                 raise ValueError(f"Invalid {key} setting in {path}")
-            if key in fixed:
+            mode = recipes[key][device]
+            if mode in ("fixed-on", "fixed-off"):
+                if value != (mode == "fixed-on"):
+                    raise ValueError(f"{key}: fixed recipe setting changed in {path}")
                 fixed_values[key] = value
                 continue
             if value:
                 enabled.add(key)
-            if family != "lineageos" and (module["profile"] == "lineageos-only" or
-                                         key in {"microg", "microg_spoof_patch"}):
+            if mode == "excluded":
                 continue
-            if key == "exfatprogs_fsck" and (family, device) != ("lineageos", "pdx235"):
-                continue
+            if mode == "experimental":
+                experimental.append(key)
             allowed.append(key)
         if not enabled.issubset(allowed) or any(
                 not enabled.issuperset(requires.get(key, [])) for key in enabled):
@@ -59,7 +86,7 @@ def recipe_policy(modules, revision):
             defaultRoot=build["ROOT_MODE"], defaultProvider=build["SHIZUKU_PROVIDER"],
             compatibleSepolicy=build["ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]"],
             defaultModules=sorted(enabled), allowedModules=sorted(allowed),
-            fixedModules=fixed_values, experimentalModules=["msd"] if device == "pdx235" else [])
+            fixedModules=fixed_values, experimentalModules=sorted(experimental))
     return dict(version=1, devices=profiles, requires=requires,
                 localOnly=["snatchlock"], sourceBundleRequired=["exfatprogs_fsck"])
 
@@ -73,6 +100,8 @@ def export():
     locks = read("locks/executable-tools-v1.json")
     if entries["schema_version"] != 1 or locks["schema_version"] != 1:
         raise ValueError("Unsupported input schema")
+
+    recipes = reviewed_recipes(entries["modules"])
 
     # Read only named, public values in a fresh shell. Never load env.toml.
     rows = subprocess.check_output([
@@ -108,7 +137,7 @@ def export():
                           signerFingerprint=tool["signature"]["signer_fingerprint"]))
     return dict(schemaVersion=1, revision=revision, outputScope="local-unpublished",
                 helper=dict(repository=helper["repository"], commit=helper["revision"]),
-                modules=modules, tools=tools, recipes=recipe_policy(modules, revision))
+                modules=modules, tools=tools, recipes=recipe_policy(modules, recipes, revision))
 
 
 if __name__ == "__main__":
