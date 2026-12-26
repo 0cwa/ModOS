@@ -102,17 +102,33 @@ jobs:
           print("Rootless/Magisk policy input inventories identical:",
                 report["policy_input_sha256"]["rootless"] == report["policy_input_sha256"]["magisk"])
           PY
-      - name: Read-only semantic diff of exact precompiled ODM policies
+      - name: Set up Android vendored libsepol toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # Rust 1.99.1
+        with:
+          toolchain: 1.99.1
+      - name: Build exact vendored Android parser for read-only summary
         shell: bash
         run: |
           set -euo pipefail
           work="$GITHUB_WORKSPACE/policy-qualification"
-          sudo apt-get install -y --no-install-recommends python3-setools=4.6.0-2build3
-          dpkg-query -W python3-setools libsepol2
-          /usr/bin/python3 - "$work" <<'PY'
-          import json, re, sys, tempfile
+          sudo apt-get install -y --no-install-recommends libclang-dev
+          rustc --version | grep -q '^rustc 1\.99\.1 '
+          CARGO_TARGET_DIR="$work/parser-build" cargo build --locked --manifest-path src/exfatprogs_sepolicy/Cargo.toml
+          mapfile -t libs < <(find "$work/parser-build/debug/build" -name libsepol.a -type f)
+          test "${#libs[@]}" = 1
+          sha256sum "${libs[0]}"
+          cc -Wall -Wextra -Werror \
+            -I src/exfatprogs_sepolicy/vendor/sepatch/external/selinux/libsepol/include \
+            -o "$work/read-policy" .github/qualification/read-pdx235-policy.c "${libs[0]}"
+          sha256sum "$work/read-policy"
+      - name: Read-only semantic summary with exact vendored Android parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$GITHUB_WORKSPACE/policy-qualification"
+          python3 - "$work" <<'PY'
+          import json, re, subprocess, sys, tempfile
           from pathlib import Path
-          import setools
           sys.path.insert(0, "src/ci")
           from qualify_pdx235_msd_output_policy import extract_tree, sha256
           work = Path(sys.argv[1])
@@ -122,41 +138,50 @@ jobs:
               for category in ("changed", "added", "removed"):
                   for path in changes[category]:
                       print(f"Policy input {category}: {partition}/{path}")
-          def radio_named(rule):
-              # This is a conservative naming heuristic, not a radio-isolation proof.
-              return bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", str(rule.source) + " " + str(rule.target), re.I))
+          rule = re.compile(r'^allow\s+(\S+)\s+(\S+):(\S+)\s+(\{[^}]+\}|\S+);$')
+          permissive = re.compile(r'^permissive\s+(\S+);$')
+          def summary(path):
+              rules, domains, conditional = set(), set(), 0
+              for line in path.read_text().splitlines():
+                  if match := permissive.fullmatch(line.strip()):
+                      domains.add(match[1])
+                  if match := rule.fullmatch(line):
+                      perms = match[4].strip("{} ").split()
+                      rules.update((match[1], match[2], match[3], perm) for perm in perms)
+                  elif rule.fullmatch(line.strip()):
+                      conditional += 1
+              if not rules:
+                  raise SystemExit("No unconditional AV allow statements parsed; not a valid zero")
+              return rules, domains, conditional
+          def radio_named(grant):
+              return bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", grant[0] + " " + grant[1], re.I))
           with tempfile.TemporaryDirectory(prefix="modos-policy-semantic-") as tmp:
-              paths = {}
+              summaries = {}
               for flavor in ("source", "rootless"):
                   _, tree = extract_tree(work, work / (flavor + ".zip"), "odm", Path(tmp) / flavor)
                   policy = tree / "etc/selinux/precompiled_sepolicy"
                   assert sha256(policy) == report["policy_input_sha256"][flavor]["odm"]["precompiled_sepolicy"]
-                  paths[flavor] = policy
-              source, candidate = [setools.SELinuxPolicy(str(paths[f])) for f in ("source", "rootless")]
-              permissive = [
-                  {str(t) for t in setools.TypeQuery(policy, permissive=True, match_permissive=True).results()}
-                  for policy in (source, candidate)
-              ]
-              diff = setools.PolicyDifference(source, candidate)
-              added, removed, modified = diff.added_allows, diff.removed_allows, diff.modified_allows
-              summary = {
-                  "setools_version": setools.__version__,
-                  "source_permissive_count": len(permissive[0]),
-                  "candidate_permissive_count": len(permissive[1]),
-                  "added_permissive_count": len(permissive[1] - permissive[0]),
-                  "removed_permissive_count": len(permissive[0] - permissive[1]),
-                  "allow_rules_added": len(added),
-                  "allow_rules_removed": len(removed),
-                  "allow_rules_modified": len(modified),
-                  "modified_allow_permissions_added": sum(len(rule.added_perms) for rule in modified),
-                  "modified_allow_permissions_removed": sum(len(rule.removed_perms) for rule in modified),
-                  "radio_named_allow_rules_added": sum(radio_named(rule) for rule in added),
-                  "radio_named_allow_rules_removed": sum(radio_named(rule) for rule in removed),
-                  "radio_named_allow_rules_modified": sum(radio_named(rule.rule) for rule in modified),
-                  "limitations": "Precompiled ODM only; naming heuristic is incomplete, no CIL dynamic selection, neverallow or runtime DMA verdict.",
+                  conf = Path(tmp) / (flavor + ".conf")
+                  subprocess.run([str(work / "read-policy"), str(policy), str(conf)], check=True)
+                  summaries[flavor] = summary(conf)
+              source, candidate = [summaries[f] for f in ("source", "rootless")]
+              added, removed = candidate[0] - source[0], source[0] - candidate[0]
+              result = {
+                  "parser_sha256": sha256(work / "read-policy"),
+                  "source_permissive_count": len(source[1]),
+                  "candidate_permissive_count": len(candidate[1]),
+                  "added_permissive_count": len(candidate[1] - source[1]),
+                  "removed_permissive_count": len(source[1] - candidate[1]),
+                  "unconditional_allow_permission_tuples_added": len(added),
+                  "unconditional_allow_permission_tuples_removed": len(removed),
+                  "source_conditional_allow_statements_not_compared": source[2],
+                  "candidate_conditional_allow_statements_not_compared": candidate[2],
+                  "radio_named_permission_tuples_added": sum(radio_named(grant) for grant in added),
+                  "radio_named_permission_tuples_removed": sum(radio_named(grant) for grant in removed),
+                  "limitations": "Compiled ODM parser-derived unconditional allow tuples only; excludes conditional and extended permissions; name heuristic incomplete; no init selection, runtime or DMA verdict."
               }
-              print(json.dumps(summary, indent=2, sort_keys=True))
-              (work / "semantic-summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n")
+              print(json.dumps(result, indent=2, sort_keys=True))
+              (work / "semantic-summary.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
