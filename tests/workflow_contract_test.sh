@@ -733,6 +733,7 @@ test_workflow_inventory_is_intentional() (
   expected="$(printf '%s\n' \
     build-rom.yml \
     ci.yml \
+    fork-drift.yml \
     multi-release.yml \
     release-lineage.yml \
     release.yml \
