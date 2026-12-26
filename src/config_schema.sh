@@ -206,4 +206,63 @@ function config_schema_resolve_value() {
   fi
 }
 
+function config_schema_capture_caller() {
+  [[ ! ${DECLARATION_CALLER_CAPTURED+x} ]] || return 0
+  local canonical
+  # Capture explicitly supplied caller values before declaration defaults are
+  # installed. Nested sources include this file again; they must not turn
+  # declaration defaults into apparent caller overrides.
+  for canonical in "${CONFIG_SCHEMA_KEYS[@]}"; do
+    config_schema_caller_supplied "${canonical}" &&
+      DECLARATION_CALLER_PRESENT[${canonical}]=true
+  done
+  DECLARATION_CALLER_CAPTURED=true
+}
+
+function config_schema_apply_defaults() {
+  local canonical destination destination_kind destination_key policy
+  local caller_value current_value default_value
+
+  for canonical in "${CONFIG_SCHEMA_KEYS[@]}"; do
+    policy="${CONFIG_SCHEMA_DECLARATION_POLICY[${canonical}]}"
+    [[ "${policy}" != workflow-owned ]] || continue
+
+    destination="${CONFIG_SCHEMA_SHELL_DESTINATION[${canonical}]}"
+    destination_kind="${CONFIG_SCHEMA_SHELL_DESTINATION_KIND[${canonical}]}"
+    destination_key="${CONFIG_SCHEMA_SHELL_DESTINATION_KEY[${canonical}]}"
+    default_value="$(config_schema_default "${canonical}")" || return 1
+    caller_value=''
+    if [[ -n "${CONFIG_SCHEMA_CALLER_DESTINATION[${canonical}]}" ]]; then
+      caller_value="$(config_schema_caller_value "${canonical}")" || return 1
+    fi
+
+    case "${destination_kind}:${policy}" in
+      scalar:caller-or-default)
+        if [[ -v "${destination}" ]]; then
+          current_value="${!destination}"
+        else
+          current_value=''
+        fi
+        printf -v "${destination}" '%s' "${current_value:-${caller_value:-${default_value}}}" || return 1
+        ;;
+      array:caller-or-default)
+        local -n destination_ref="${destination}" || return 1
+        destination_ref[${destination_key}]="${caller_value:-${default_value}}" || return 1
+        ;;
+      array:existing-or-default)
+        local -n destination_ref="${destination}" || return 1
+        destination_ref[${destination_key}]="${destination_ref[${destination_key}]:-${default_value}}" || return 1
+        ;;
+      array:caller-or-existing-or-default)
+        local -n destination_ref="${destination}" || return 1
+        destination_ref[${destination_key}]="${caller_value:-${destination_ref[${destination_key}]:-${default_value}}}" || return 1
+        ;;
+      *)
+        echo "Error: unsupported declaration policy for ${canonical}." >&2
+        return 1
+        ;;
+    esac
+  done
+}
+
 PIXENEOS_CONFIG_SCHEMA_LOADED=true

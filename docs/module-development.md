@@ -64,7 +64,11 @@ source and never rewrites it. Preserve existing legacy CLI argument order and
 catalog schema migration.
 
 Register typed module settings and their defaults in [config.sh](../src/modules/config.sh).
-The main schema sources this block in TOML order before applying caller overrides.
+[config_schema.sh](../src/config_schema.sh) registers settings in TOML order,
+captures caller overrides once and applies declaration defaults.
+[config_loader.sh](../src/config_loader.sh) parses the local and scheduled
+TOML files. Scheduled builds load these settings and ROM policy without
+loading the OTA patching utilities.
 
 Keep device, ROM and publication rules in [rom_profiles.sh](../src/rom_profiles.sh).
 Call the same eligibility functions during fingerprinting and preparation.
