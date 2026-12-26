@@ -43,14 +43,41 @@ class SelectionContractTest(unittest.TestCase):
             self.check()
 
     def test_missing_helper_argument(self):
-        self.replace(checker.ARGUMENTS, '    "bcr:BCR"\n', '')
-        with self.assertRaisesRegex(ValueError, 'argument routing'):
+        self.replace(checker.ARGUMENTS, 'MODOS_CLI[@]', 'OMITTED[@]')
+        with self.assertRaisesRegex(ValueError, 'argument or acquisition routing'):
             self.check()
 
-    def test_miswired_helper_argument(self):
-        self.replace(checker.ARGUMENTS, '"bcr:BCR"', '"bcr:CUSTOTA"')
-        with self.assertRaisesRegex(ValueError, 'argument routing'):
+    def test_stale_generated_mapping(self):
+        self.replace(checker.MAPPINGS, '"bcr:BCR"', '"bcr:CUSTOTA"')
+        with self.assertRaisesRegex(ValueError, 'stale module mappings'):
             self.check()
+
+    def test_ambiguous_orders_rejected(self):
+        for order in ('cli_order', 'catalog_order', 'download_order'):
+            with self.subTest(order=order):
+                modules = copy.deepcopy(self.index['modules'])
+                first, second = [m for m in modules if order in m][:2]
+                second[order] = first[order]
+                with self.assertRaisesRegex(ValueError, order):
+                    checker.render_mappings(modules)
+                del second[order]
+                with self.assertRaisesRegex(ValueError, order):
+                    checker.render_mappings(modules)
+
+    def test_shell_metacharacters_rejected(self):
+        for field in ('helper_id', 'selection_field', 'key'):
+            with self.subTest(field=field):
+                modules = copy.deepcopy(self.index['modules'])
+                modules[0][field] = 'bad$(command)'
+                with self.assertRaises(ValueError):
+                    checker.render_mappings(modules)
+
+    def test_order_is_independent_of_index_position(self):
+        modules = self.index['modules']
+        rendered = checker.render_mappings(list(reversed(modules)))
+        # Only the unordered extension and boolean field tables may differ.
+        self.assertEqual(rendered.split('declare -ga MODOS_EXTENSIONS')[0],
+                         self.sources[checker.MAPPINGS].split('declare -ga MODOS_EXTENSIONS')[0])
 
     def test_missing_workflow_forwarding(self):
         self.replace('.github/workflows/build-rom.yml', '  ADDITIONALS_SHIZUKU:', '  OMITTED_SHIZUKU:')
@@ -68,7 +95,7 @@ class SelectionContractTest(unittest.TestCase):
             self.check()
 
     def test_missing_identity_assignment(self):
-        self.replace('src/rom_profiles.sh', '  SELECTION_MODULE_BCR="${ADDITIONALS[BCR]}"\n', '')
+        self.replace('src/rom_profiles.sh', 'printf -v "$field" ', ':')
         with self.assertRaisesRegex(ValueError, 'fingerprint assignment'):
             self.check()
 
@@ -122,9 +149,9 @@ class SelectionContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'build/install minimum API'):
             self.check()
 
-    def test_snatchlock_pilot_must_reach_the_locked_catalog(self):
-        self.replace(checker.PREPARATION, 'selected_modules+=(snatchlock)', 'selected_modules+=(other)')
-        with self.assertRaisesRegex(ValueError, 'snatchlock: locked catalog selection'):
+    def test_selected_modules_must_reach_the_locked_catalog(self):
+        self.replace(checker.PREPARATION, 'selected_catalog_modules selected_modules', 'omitted selected_modules')
+        with self.assertRaisesRegex(ValueError, 'locked catalog selection'):
             self.check()
 
     def test_missing_rom_policy(self):

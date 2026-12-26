@@ -19,7 +19,14 @@ function is_locked_executable_tool() {
 # in prepare.sh. Magisk has a dedicated verified download after this list.
 function supported_tools() {
   local arg="${1:-}"
-  local tools=("avbroot" "afsr" "alterinstaller" "custota" "custota-tool" "msd" "bcr" "oemunlockonboot" "my-avbroot-setup")
+  local tool
+  local -a tools=(avbroot afsr)
+  for tool in "${MODOS_SIGNED_ZIPS[@]}"; do
+    tools+=("$tool")
+    # Keep the host executable immediately after the app in the public list.
+    if [[ $tool == custota ]]; then tools+=(custota-tool); fi
+  done
+  tools+=(my-avbroot-setup)
 
   if [[ "${arg}" == "cdd" ]]; then
     echo "${tools[@]}"

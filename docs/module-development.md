@@ -19,6 +19,20 @@ workflow, health and fingerprint consumers. It is a checked index, not a new
 resolver or permission to execute an adapter. The helper catalog remains the
 owner of module semantics and artifact trust.
 
+The index also supplies the Bash lookup tables for acquisition, adapter
+selection, helper arguments and fingerprint fields. Set positive, unique
+positions within each applicable order. `download_order` orders signed ZIPs,
+`catalog_order` orders locked requests and `cli_order` orders helper arguments.
+A catalog-legacy adapter needs both catalog and CLI positions. Built-in microG
+uses only the catalog. Keep these orders independent of JSON record order.
+
+Run `python3 tools/modules/check_selection.py --write` after changing the
+index. Commit [mappings.sh](../src/modules/mappings.sh) with the index.
+The ordinary checker runs read-only in CI and rejects stale tables. The
+builder sources the checked-in arrays without parsing JSON or executing
+generated commands. Keep protocol-specific handling, including the pdx235
+MSD option and the order of fingerprint serialization, in the consumers.
+
 The current delivery routes are distinct:
 
 - Signed module ZIPs retain their upstream verification and helper CLI path.
@@ -59,7 +73,7 @@ The helper checks their signatures.
 Use [prepare.sh](../src/modules/prepare.sh) for adapter staging, locked
 catalog inputs and per-module preconditions. Keep acquisition before source
 unpacking and local preconditions before argument assembly. Use
-[arguments.sh](../src/modules/arguments.sh) for the ordered CLI mapping.
+[arguments.sh](../src/modules/arguments.sh) for CLI argument assembly.
 The OTA entry point in [util_functions.sh](../src/util_functions.sh) owns
 when these steps run and stops on failure. Keep module-specific branches
 inside the sourced files.

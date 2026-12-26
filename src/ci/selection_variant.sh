@@ -10,6 +10,7 @@
 BOOT_ANIMATION_SELECTION_CONTRACT="product-image-root-theme-context-deterministic-stored-v7"
 SELECTION_MSD_PDX235_POLICY_ENABLED="${SELECTION_MSD_PDX235_POLICY_ENABLED:-false}"
 _selection_variant_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+source "${_selection_variant_source_dir}/../modules/mappings.sh" || return 1
 source "${_selection_variant_source_dir}/libclang_identity.sh"
 unset _selection_variant_source_dir
 
@@ -103,7 +104,8 @@ function selection_variant_manifest() {
   fi
 
   local module enabled_field version_field
-  for module in ALTERINSTALLER BCR CUSTOTA MSD OEMUNLOCKONBOOT; do
+  for module in "${MODOS_SIGNED_ZIPS[@]}"; do
+    module="${module^^}"
     enabled_field="SELECTION_MODULE_${module}"
     version_field="SELECTION_MODULE_${module}_VERSION"
     if [[ "${!enabled_field}" == true ]]; then

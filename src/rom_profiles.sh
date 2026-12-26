@@ -7,7 +7,7 @@
 declare -gA ROM_PROFILE
 
 _rom_profiles_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-source "${_rom_profiles_source_dir}/ci/selection_variant.sh"
+source "${_rom_profiles_source_dir}/ci/selection_variant.sh" || return 1
 source "${_rom_profiles_source_dir}/ci/pdx235_release_quarantine.sh"
 source "${_rom_profiles_source_dir}/ci/pdx235_repaired_helper.sh"
 source "${_rom_profiles_source_dir}/development_profile.sh"
@@ -285,6 +285,16 @@ function _boot_animation_payload_digest() {
     sha256sum | awk '{print $1}'
 }
 
+# The device-specific MSD adapter shares the upstream signed ZIP route.
+function module_extension_requested() {
+  local flag
+  if [[ $1 == true ]]; then return 0; fi
+  for flag in "${MODOS_EXTENSIONS[@]}"; do
+    if [[ "${ADDITIONALS[$flag]:-false}" == true ]]; then return 0; fi
+  done
+  return 1
+}
+
 function module_selection_fingerprint() {
   local executable_tools_lock_digest
   local build_diagnostics_digest
@@ -309,29 +319,7 @@ function module_selection_fingerprint() {
   local microg_spoof_patch_cert_digest="disabled"
   local microg_spoof_patch_cert_path=""
   local adapter_extension_digest="disabled"
-  local entry module
-  local -A legacy_module_versions=(
-    [ALTERINSTALLER]=disabled
-    [BCR]=disabled
-    [CUSTOTA]=disabled
-    [MSD]=disabled
-    [OEMUNLOCKONBOOT]=disabled
-  )
-  local -a module_entries=(
-    "afsr:AFSR"
-    "alterinstaller:ALTERINSTALLER"
-    "bcr:BCR"
-    "custota:CUSTOTA"
-    "microg:MICROG"
-    "msd:MSD"
-    "oemunlockonboot:OEMUNLOCKONBOOT"
-    "disable-system-updater:DISABLE_SYSTEM_UPDATER"
-    "microg-spoof-patch:MICROG_SPOOF_PATCH"
-    "shizuku:SHIZUKU"
-    "snatchlock:SNATCHLOCK"
-    "fsck-sysfs-sepolicy:FSCK_SYSFS_SEPOLICY"
-    "exfatprogs-fsck:EXFATPROGS_FSCK"
-  )
+  local entry flag field module
 
   resolve_rom_profile || return 1
   enforce_output_policy "${OUTPUT_SCOPE}" || return 1
@@ -342,12 +330,9 @@ function module_selection_fingerprint() {
 
   _require_profile_boolean ADDITIONALS_ROOT "${ADDITIONALS[ROOT]}" || return 1
   _require_profile_boolean ADDITIONALS_DEBUG "${ADDITIONALS[DEBUG]}" || return 1
-  _require_profile_boolean ADDITIONALS_BOOT_ANIMATION \
-    "${ADDITIONALS[BOOT_ANIMATION]}" || return 1
-  for entry in "${module_entries[@]}"; do
-    _require_profile_boolean \
-      "ADDITIONALS_${entry#*:}" \
-      "${ADDITIONALS[${entry#*:}]}" || return 1
+  for entry in "${MODOS_FIELDS[@]}"; do
+    flag="${entry%%:*}"
+    _require_profile_boolean "ADDITIONALS_${flag}" "${ADDITIONALS[$flag]}" || return 1
   done
 
   executable_tools_lock_digest="$(_locked_input_digest locks/executable-tools-v1.json)" || {
@@ -358,11 +343,6 @@ function module_selection_fingerprint() {
     echo "Error: the build diagnostic guard is not clean and checked in." >&2
     return 1
   }
-  for module in ALTERINSTALLER BCR CUSTOTA MSD OEMUNLOCKONBOOT; do
-    if [[ "${ADDITIONALS[${module}]}" == true ]]; then
-      legacy_module_versions[${module}]="${VERSION[${module}]:-}"
-    fi
-  done
 
   if [[ "${ADDITIONALS[SHIZUKU]}" == 'true' ]]; then
     # Shizuku uses the same init-managed shell service in every OTA flavor.
@@ -481,15 +461,8 @@ function module_selection_fingerprint() {
     }
   fi
 
-  if [[ "${ADDITIONALS[BOOT_ANIMATION]}" == 'true' ||
-    "${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}" == 'true' ||
-    "${ADDITIONALS[MICROG_SPOOF_PATCH]}" == 'true' ||
-    "${ADDITIONALS[SHIZUKU]}" == 'true' ||
-    "${ADDITIONALS[SNATCHLOCK]:-false}" == 'true' ||
-    "${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}" == 'true' ||
-    "${ADDITIONALS[EXFATPROGS_FSCK]}" == 'true' ||
-    "${pdx235_msd_enabled}" == 'true' ||
-    "${ADDITIONALS[MICROG]}" == 'true' ]]; then
+  # microG uses the built-in catalog but still binds the locked-input composer.
+  if module_extension_requested "${pdx235_msd_enabled}" || [[ "${ADDITIONALS[MICROG]}" == true ]]; then
     local builder_digest extension_index_digest composer_digest
     builder_digest="$(_locked_input_digest tools/modules/build_adapter_extension.py)" || {
       echo "Error: the adapter extension builder is not clean and checked in." >&2
@@ -547,40 +520,35 @@ function module_selection_fingerprint() {
   SELECTION_HELPER_COMMIT="${VERSION[AVBROOT_SETUP]}"
   SELECTION_EXECUTABLE_TOOLS_LOCK_SHA256="${executable_tools_lock_digest}"
   SELECTION_BUILD_DIAGNOSTICS_SHA256="${build_diagnostics_digest}"
-  SELECTION_MODULE_AFSR="${ADDITIONALS[AFSR]}"
-  SELECTION_MODULE_ALTERINSTALLER="${ADDITIONALS[ALTERINSTALLER]}"
-  SELECTION_MODULE_ALTERINSTALLER_VERSION="${legacy_module_versions[ALTERINSTALLER]}"
-  SELECTION_MODULE_BCR="${ADDITIONALS[BCR]}"
-  SELECTION_MODULE_BCR_VERSION="${legacy_module_versions[BCR]}"
-  SELECTION_MODULE_CUSTOTA="${ADDITIONALS[CUSTOTA]}"
-  SELECTION_MODULE_CUSTOTA_VERSION="${legacy_module_versions[CUSTOTA]}"
-  SELECTION_MODULE_MICROG="${ADDITIONALS[MICROG]}"
-  SELECTION_MODULE_MSD="${ADDITIONALS[MSD]}"
-  SELECTION_MODULE_MSD_VERSION="${legacy_module_versions[MSD]}"
-  SELECTION_MODULE_OEMUNLOCKONBOOT="${ADDITIONALS[OEMUNLOCKONBOOT]}"
-  SELECTION_MODULE_OEMUNLOCKONBOOT_VERSION="${legacy_module_versions[OEMUNLOCKONBOOT]}"
-  SELECTION_DISABLE_SYSTEM_UPDATER="${ADDITIONALS[DISABLE_SYSTEM_UPDATER]}"
-  SELECTION_MODULE_MICROG_SPOOF_PATCH="${ADDITIONALS[MICROG_SPOOF_PATCH]}"
+  for entry in "${MODOS_FIELDS[@]}"; do
+    flag="${entry%%:*}"
+    field="${entry#*:}"
+    printf -v "$field" '%s' "${ADDITIONALS[$flag]}" || return 1
+  done
+  for module in "${MODOS_SIGNED_ZIPS[@]}"; do
+    flag="${module^^}"
+    field="SELECTION_MODULE_${flag}_VERSION"
+    if [[ "${ADDITIONALS[$flag]}" == true ]]; then
+      printf -v "$field" '%s' "${VERSION[$flag]:-}" || return 1
+    else
+      printf -v "$field" '%s' disabled || return 1
+    fi
+  done
   SELECTION_MICROG_SPOOF_PATCH_ADAPTER_SHA256="${microg_spoof_patch_adapter_digest}"
   SELECTION_MICROG_SPOOF_PATCH_CERT_SHA256="${microg_spoof_patch_cert_digest}"
-  SELECTION_MODULE_SHIZUKU="${ADDITIONALS[SHIZUKU]}"
   SELECTION_SHIZUKU_LOCK_SHA256="${shizuku_lock_digest}"
   SELECTION_SHIZUKU_ADAPTER_SHA256="${shizuku_adapter_digest}"
   SELECTION_SHIZUKU_ROOT_MODE="${shizuku_root_mode}"
   SELECTION_SHIZUKU_PROVIDER="${SHIZUKU_PROVIDER:-${MODOS_SHIZUKU_PROVIDER:-official}}"
-  SELECTION_MODULE_SNATCHLOCK="${ADDITIONALS[SNATCHLOCK]}"
   SELECTION_SNATCHLOCK_LOCK_SHA256="${snatchlock_lock_digest}"
   SELECTION_SNATCHLOCK_ADAPTER_SHA256="${snatchlock_adapter_digest}"
-  SELECTION_MODULE_EXFATPROGS_FSCK="${ADDITIONALS[EXFATPROGS_FSCK]}"
   SELECTION_EXFATPROGS_FSCK_LOCK_SHA256="${exfatprogs_fsck_lock_digest}"
   SELECTION_EXFATPROGS_FSCK_ADAPTER_SHA256="${exfatprogs_fsck_adapter_digest}"
   SELECTION_EXFATPROGS_FSCK_PAYLOAD_SHA256="${exfatprogs_fsck_payload_digest}"
   SELECTION_EXFATPROGS_FSCK_PROVENANCE_SHA256="${exfatprogs_fsck_provenance_digest}"
-  SELECTION_MODULE_FSCK_SYSFS_SEPOLICY="${ADDITIONALS[FSCK_SYSFS_SEPOLICY]}"
   SELECTION_FSCK_SYSFS_SEPOLICY_ADAPTER_SHA256="${fsck_sysfs_sepolicy_adapter_digest}"
   SELECTION_MSD_PDX235_POLICY_SHA256="${msd_pdx235_policy_digest}"
   SELECTION_MSD_PDX235_POLICY_ENABLED="${pdx235_msd_enabled}"
-  SELECTION_BOOT_ANIMATION="${ADDITIONALS[BOOT_ANIMATION]}"
   SELECTION_BOOT_ANIMATION_SHA256="${boot_animation_digest}"
   SELECTION_ADAPTER_EXTENSION_SHA256="${adapter_extension_digest}"
 
