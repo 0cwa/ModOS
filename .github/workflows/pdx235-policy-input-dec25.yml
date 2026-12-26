@@ -22,8 +22,8 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          mkdir -m 700 "$RUNNER_TEMP/policy-qualification"
-          cd "$RUNNER_TEMP/policy-qualification"
+          mkdir -m 700 "$GITHUB_WORKSPACE/policy-qualification"
+          cd "$GITHUB_WORKSPACE/policy-qualification"
           curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 -o source.zip https://mirrorbits.lineageos.org/full/pdx235/20261225/lineage-24.0-20261225-nightly-pdx235-signed.zip
           curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 -o rootless.zip https://github.com/0cwa/ModOS/releases/download/20261225/pdx235-20261225-rootless-8ec4c228e8839f6fd7fae09141da71fd4f9a81e5a4b867ede50f41281c811504-08aad71.zip
           curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 -o magisk.zip https://github.com/0cwa/ModOS/releases/download/20261225/pdx235-20261225-magisk-v31.1-4b6d59b3da31a58e80575e5ff71d86b1eea31aae98b631b52e44ad2aeca530b1-08aad71.zip
@@ -53,14 +53,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          work="$RUNNER_TEMP/policy-qualification"
+          work="$GITHUB_WORKSPACE/policy-qualification"
           python3 src/bootstrap_executable_tools.py --workdir "$work" install --report "$work/tool-receipt.json" avbroot afsr
           python3 src/bootstrap_executable_tools.py --workdir "$work" run avbroot -- ota verify --input "$work/source.zip" --cert-ota "$work/source.crt"
       - name: Compare verified publication bytes without modifying policy
         shell: bash
         run: |
           set -euo pipefail
-          work="$RUNNER_TEMP/policy-qualification"
+          work="$GITHUB_WORKSPACE/policy-qualification"
           python3 src/ci/compare_pdx235_policy_inputs.py --workdir "$work" \
             --source "$work/source.zip" --source-sha256 efaddadf17e966a8693236dd00dc254f4bd05cefd47407c1e3da12091a5a9cf6 \
             --rootless "$work/rootless.zip" --rootless-sha256 7f516481b305e1524ba36ece66e039f65a3dd0283927825e9a28f74279a249e2 \
@@ -70,8 +70,8 @@ jobs:
         with:
           name: pdx235-policy-input-comparison-dec25
           path: |
-            ${{ runner.temp }}/policy-qualification/comparison.json
-            ${{ runner.temp }}/policy-qualification/tool-receipt.json
-            ${{ runner.temp }}/policy-qualification/input.sha256
+            ${{ github.workspace }}/policy-qualification/comparison.json
+            ${{ github.workspace }}/policy-qualification/tool-receipt.json
+            ${{ github.workspace }}/policy-qualification/input.sha256
           if-no-files-found: error
           retention-days: 7
