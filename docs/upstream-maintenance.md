@@ -42,6 +42,10 @@ the new source-built tool needs hosted qualification and physical-device
 acceptance. The Xperia modem build-only branch is
 intentionally independent of this candidate.
 
+## December 26 microG security update candidate
+
+The official microG v0.3.19.252432 release reports critical/high-severity security fixes. PixeneOS currently uses the upstream helper pin 79bc53b and does not select microG; this is a reviewed ModOS-specific security maintenance exception, not authorization for unrelated upstream lead. Start from the exact previous helper 5c03d0e, preserving locked adapters, permission policy and the scheduled pdx235 Companion signer. Candidate helper 87ff6291e9800efdaa8db1d291d6b75d36e9a01f pins both official APKs and leaves the owner-signed Companion artifact exactly unchanged. Require both the helper APK verification and disposable OTA qualification before merging; no physical runtime claim.
+
 ## Current boundaries
 
 | Boundary | Local requirement | Path toward a smaller fork |

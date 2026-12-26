@@ -7,7 +7,7 @@ require_pdx235_repaired_helper() {
   local family="$1" device="$2" mode="$3" revision="$4"
   [[ "${family}" == lineageos && "${device}" == pdx235 ]] || return 0
   [[ "${mode}" == magisk ]] && return 0
-  [[ "${revision}" == 5c03d0e1d9a599546b5957a89baf99e120ea5d68 ]] && return 0
+  [[ "${revision}" == 87ff6291e9800efdaa8db1d291d6b75d36e9a01f ]] && return 0
   echo 'Error: pdx235 rootless requires the reviewed microG native-library and DUMP helper revision.' >&2
   return 1
 }
