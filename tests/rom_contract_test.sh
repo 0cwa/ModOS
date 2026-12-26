@@ -236,7 +236,16 @@ test_selection_fingerprint() (
     fail "module selection did not change the fingerprint"
 
   ADDITIONALS[BOOT_ANIMATION]="true"
-  mkdir -p "${TEST_ROOT}/custom/boot-animation"
+  # Use the real path resolver so moving it cannot silently change which
+  # payload or Companion signer certificate is included in OTA identity.
+  mkdir -p "${TEST_ROOT}/src/modules" "${TEST_ROOT}/custom/boot-animation" \
+    "${TEST_ROOT}/custom/microg-companion-signer"
+  cp src/modules/inputs.sh "${TEST_ROOT}/src/modules/"
+  source "${TEST_ROOT}/src/modules/inputs.sh"
+  unset MICROG_COMPANION_CERT
+  local default_cert="${TEST_ROOT}/custom/microg-companion-signer/cert.pem"
+  touch "$default_cert"
+  assert_equals "$(realpath "$default_cert")" "$(_microg_companion_cert_path)" "default certificate path"
   python3 - "${TEST_ROOT}/custom/boot-animation/bootanimation.zip" <<'PY'
 import sys
 import zipfile
@@ -245,10 +254,8 @@ with zipfile.ZipFile(sys.argv[1], "w") as archive:
     archive.writestr("desc.txt", "1 1 1\np 1 0 part0\n")
     archive.writestr("part0/frame.png", b"frame")
 PY
-  _resolve_boot_animation_payloads() {
-    BOOT_ANIMATION_LIGHT_PAYLOAD="${TEST_ROOT}/custom/boot-animation/bootanimation.zip"
-    BOOT_ANIMATION_DARK_PAYLOAD="${BOOT_ANIMATION_LIGHT_PAYLOAD}"
-  }
+  _resolve_boot_animation_payloads
+  assert_equals "$BOOT_ANIMATION_LIGHT_PAYLOAD" "$BOOT_ANIMATION_DARK_PAYLOAD" "light payload fallback"
   boot_changed="$(fingerprint)"
   [[ "${boot_changed}" != "${module_changed}" ]] ||
     fail "boot animation selection did not change the fingerprint"
@@ -273,10 +280,6 @@ with zipfile.ZipFile(sys.argv[1], "w") as archive:
     archive.writestr("desc.txt", "1 1 1\np 1 0 part0\n")
     archive.writestr("part0/frame.png", b"dark-frame")
 PY
-  _resolve_boot_animation_payloads() {
-    BOOT_ANIMATION_LIGHT_PAYLOAD="${TEST_ROOT}/custom/boot-animation/bootanimation.zip"
-    BOOT_ANIMATION_DARK_PAYLOAD="${TEST_ROOT}/custom/boot-animation/bootanimation-dark.zip"
-  }
   local dark_boot_changed
   dark_boot_changed="$(fingerprint)"
   [[ "${dark_boot_changed}" != "${second_boot_changed}" ]] ||
