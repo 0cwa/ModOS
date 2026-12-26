@@ -145,3 +145,11 @@ compare exported recipes with `check_toml_env` and ROM policy before updating.
 The snapshot covers local unpublished recipes only. It grants no permission
 to sign, host or publish a selection. The builder still resolves dependencies,
 validates artifacts and computes the canonical selection fingerprint.
+
+The additive `recipes` section (version 1) describes local presets for
+the two reviewed ROM/device pairs. Device settings and requested defaults
+come from committed schedule TOML at the exported revision. The allowed
+choices, fixed values, selection prerequisites and warnings are a projection
+for local clients. Enabling a scheduled default outside that projection
+fails export. Check preset changes against the corresponding builder guards
+and device restrictions. A scheduled default is not proof of device acceptance.

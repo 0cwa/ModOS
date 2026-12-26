@@ -23,6 +23,20 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(len({m["tomlKey"] for m in modules.values()}), len(modules))
         self.assertEqual({t["id"] for t in snapshot["tools"]}, {"afsr", "avbroot", "custota-tool"})
 
+    def test_local_profiles_preserve_device_restrictions(self):
+        policy = api.export()["recipes"]
+        sony, pixel = (policy["devices"][key] for key in ("pdx235", "shiba"))
+        self.assertEqual((sony["preinit"], pixel["preinit"]), ("sda47", "sda10"))
+        self.assertNotIn("msd", sony["defaultModules"])
+        self.assertIn("msd", pixel["defaultModules"])
+        for key in ("bcr", "microg", "microg_spoof_patch", "exfatprogs_fsck"):
+            self.assertNotIn(key, pixel["allowedModules"])
+            self.assertIn(key, sony["allowedModules"])
+        self.assertEqual(policy["requires"]["microg_spoof_patch"], ["microg"])
+        self.assertIn("snatchlock", policy["localOnly"])
+        self.assertTrue(sony["compatibleSepolicy"])
+        self.assertFalse(pixel["compatibleSepolicy"])
+
     def test_stale_helper_refused(self):
         read = api.read
 

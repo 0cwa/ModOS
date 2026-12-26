@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -14,6 +15,53 @@ def git(*args):
 
 def read(path):
     return json.loads((ROOT / path).read_text())
+
+
+def recipe_policy(modules, revision):
+    """Project reviewed local presets, without widening the builder's output policy."""
+    profiles = {}
+    fixed = {"afsr", "fsck_sysfs_sepolicy"}
+    requires = {"microg_spoof_patch": ["microg"]}
+    for family, device in (("lineageos", "pdx235"), ("grapheneos", "shiba")):
+        path = f".github/schedules/{family}-{device}.toml"
+        schedule = tomllib.loads(git("show", f"{revision}:{path}"))
+        target, build = schedule["device"], schedule["build"]
+        if (target["DEVICE_NAME"], target["ROM_FAMILY"]) != (device, family):
+            raise ValueError(f"Unexpected target in {path}")
+        enabled = set()
+        allowed = []
+        fixed_values = {}
+        for key, module in modules.items():
+            value = build.get(module["tomlKey"], module["default"])
+            if type(value) is not bool:
+                raise ValueError(f"Invalid {key} setting in {path}")
+            if key in fixed:
+                fixed_values[key] = value
+                continue
+            if value:
+                enabled.add(key)
+            if family != "lineageos" and (module["profile"] == "lineageos-only" or
+                                         key in {"microg", "microg_spoof_patch"}):
+                continue
+            if key == "exfatprogs_fsck" and (family, device) != ("lineageos", "pdx235"):
+                continue
+            allowed.append(key)
+        if not enabled.issubset(allowed) or any(
+                not enabled.issuperset(requires.get(key, [])) for key in enabled):
+            raise ValueError(f"Incompatible defaults in {path}")
+        providers = ["official", "nightzuku"]
+        modes = ["rootless", "magisk", "both"]
+        if build["ROOT_MODE"] not in modes or build["SHIZUKU_PROVIDER"] not in providers:
+            raise ValueError(f"Unsupported preset in {path}")
+        profiles[device] = dict(
+            romFamily=family, channel=target["GRAPHENEOS[UPDATE_CHANNEL]"],
+            preinit=build["MAGISK_PREINIT"], rootModes=modes, providers=providers,
+            defaultRoot=build["ROOT_MODE"], defaultProvider=build["SHIZUKU_PROVIDER"],
+            compatibleSepolicy=build["ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]"],
+            defaultModules=sorted(enabled), allowedModules=sorted(allowed),
+            fixedModules=fixed_values, experimentalModules=["msd"] if device == "pdx235" else [])
+    return dict(version=1, devices=profiles, requires=requires,
+                localOnly=["snatchlock"], sourceBundleRequired=["exfatprogs_fsck"])
 
 
 def export():
@@ -60,7 +108,7 @@ def export():
                           signerFingerprint=tool["signature"]["signer_fingerprint"]))
     return dict(schemaVersion=1, revision=revision, outputScope="local-unpublished",
                 helper=dict(repository=helper["repository"], commit=helper["revision"]),
-                modules=modules, tools=tools)
+                modules=modules, tools=tools, recipes=recipe_policy(modules, revision))
 
 
 if __name__ == "__main__":
