@@ -19,6 +19,18 @@ def check(ctx):
                         else "WARNING",
                         "SELinux enforcing confirmed" if value == "Enforcing"
                         else "SELinux enforcing not confirmed"))
+    build_type = ctx.property("ro.build.type")
+    debuggable = ctx.property("ro.debuggable")
+    if (build_type, debuggable) == ("user", "0"):
+        status = "PASS"
+        detail = "Runtime reports user and non-debuggable; source-built identity not established"
+    elif (build_type, debuggable) in (("userdebug", "1"), ("eng", "1")):
+        status = "WARNING"
+        detail = "Runtime reports a development build; production user build not established"
+    else:
+        status = "WARNING"
+        detail = "Build variant or debuggable property unavailable or inconsistent"
+    results.append(item(ID, "build-variant", status, detail))
     device = ctx.property("ro.product.device")
     results.append(item(ID, "device",
                         "PASS" if device in ("pdx235", "XQ-DC72") else "WARNING",

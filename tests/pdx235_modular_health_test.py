@@ -16,7 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src" / "device"))
 from modos_health.common import Context, MAX_PROBE_OUTPUT, STATUSES
-from modos_health.checks import magisk, microg, microg_spoof_patch, msd, shizuku
+from modos_health.checks import android, magisk, microg, microg_spoof_patch, msd, shizuku, radio
 
 spec = importlib.util.spec_from_file_location(
     "check_pdx235_modules", ROOT / "src/device/check_pdx235_modules.py"
@@ -56,6 +56,10 @@ class FakeADB:
             code, out = 0, "Enforcing\n"
         elif cmd == "getprop sys.boot_completed":
             code, out = 0, "1\n"
+        elif cmd == "getprop ro.build.type":
+            code, out = 0, "userdebug\n"
+        elif cmd == "getprop ro.debuggable":
+            code, out = 0, "1\n"
         elif cmd == "getprop ro.product.device":
             code, out = 0, "pdx235\n"
         elif cmd == "getprop ro.boot.flash.locked":
@@ -91,6 +95,59 @@ def fake_ctx(fake=None):
     return Context(["adb"], runner=mock), mock
 
 class HealthAuditTests(unittest.TestCase):
+    def test_build_variant_observes_properties_not_source_identity(self):
+        for kind, debug, status in (
+            ("user", "0", "PASS"), ("userdebug", "1", "WARNING"),
+            ("eng", "1", "WARNING"), ("user", "1", "WARNING"),
+            ("", "0", "WARNING"), ("user", "", "WARNING"),
+        ):
+            with self.subTest(kind=kind, debug=debug):
+                ctx, fake = fake_ctx()
+                fake.overrides["getprop ro.build.type"] = (0, kind + "\n")
+                fake.overrides["getprop ro.debuggable"] = (0, debug + "\n")
+                result = next(c for c in android.check(ctx) if c["check"] == "build-variant")
+                self.assertEqual(result["status"], status)
+                if status == "PASS":
+                    self.assertIn("source-built identity not established", result["detail"])
+
+    def test_radio_baseline_opt_in_inventory_does_not_claim_isolation(self):
+        selected = {name: False for name, _, _ in audit.MODULES}
+        ctx, fake = fake_ctx()
+        fake.overrides[radio._GROUPS] = (0, "0\n1\n")
+        fake.overrides[radio._CONTROLLERS] = (0, "fixture-controller\n")
+        checks = audit.inspect(ctx, selected, "rootless", radio_baseline=True)
+        results = {c["check"]: c for c in checks if c["module"] == radio.ID}
+        self.assertEqual(results["iommu-groups-visible"]["status"], "PASS")
+        self.assertEqual(results["iommu-controllers-visible"]["status"], "PASS")
+        for key in ("dma-domain-isolation", "shared-memory-boundaries",
+                    "compiled-radio-policy", "radio-functional-acceptance"):
+            self.assertEqual(results[key]["status"], "NOT_TESTED")
+        self.assertNotIn("fixture-controller", json.dumps(results))
+        ctx, fake = fake_ctx()
+        checks = audit.inspect(ctx, selected, "rootless")
+        self.assertFalse(any(c["module"] == radio.ID for c in checks))
+        self.assertNotIn(radio._GROUPS, [c[-1] for c in fake.calls])
+
+    def test_radio_inconclusive_inventory_is_never_pass(self):
+        for code, output in ((1, "private-error"), (0, ""), (0, "0"),
+                             (0, "arbitrary private output\n"),
+                             (0, "1\n" * MAX_PROBE_OUTPUT)):
+            with self.subTest(code=code, size=len(output)):
+                ctx, fake = fake_ctx()
+                fake.overrides[radio._GROUPS] = (code, output)
+                fake.overrides[radio._CONTROLLERS] = (1, "")
+                checks = radio.check(ctx)
+                self.assertEqual(checks[0]["status"], "WARNING")
+                self.assertNotIn("private", checks[0]["detail"])
+                self.assertEqual(checks[1]["status"], "WARNING")
+
+    def test_radio_wrong_device_never_reads_inventory(self):
+        ctx, fake = fake_ctx()
+        fake.overrides["getprop ro.product.device"] = (0, "other\n")
+        checks = radio.check(ctx)
+        self.assertEqual(checks[0]["status"], "WARNING")
+        self.assertEqual([c[-1] for c in fake.calls], ["getprop ro.product.device"])
+
     def test_build_selections_match_all_registry_modules(self):
         selections = audit.load_config(ROOT / ".github/schedules/lineageos-pdx235.toml")
         self.assertEqual(set(selections), {entry[0] for entry in audit.MODULES})

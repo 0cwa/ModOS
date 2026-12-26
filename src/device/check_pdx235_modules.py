@@ -20,7 +20,7 @@ from modos_health.checks import (afsr, alterinstaller, android, bcr,
                                  boot_animation, custota,
                                  exfatprogs_fsck, fsck_sysfs_sepolicy, magisk, microg,
                                  microg_spoof_patch, msd, oemunlockonboot, shizuku, snatchlock,
-                                 stock_updater)
+                                 stock_updater, radio)
 
 # Static registry: every enabled module has exactly one owning check file.
 # Keys refer to the checked-in scheduled TOML settings, not arbitrary caller
@@ -73,10 +73,12 @@ def load_config(path):
         selections[name] = value
     return selections
 
-def inspect(ctx, selections, root_mode):
+def inspect(ctx, selections, root_mode, *, radio_baseline=False):
     results = []
     start = ctx.probe("cat /proc/sys/kernel/random/boot_id", refresh=True)
     results.extend(android.check(ctx))
+    if radio_baseline:
+        results.extend(radio.check(ctx))
     for name, _, module in MODULES:
         if selections[name]:
             try:
@@ -134,6 +136,8 @@ def main(argv=None):
     parser.add_argument("--root-mode", choices=("rootless", "magisk"),
                         default="rootless",
                         help="Installed device flavor; defaults to the tested rootless path")
+    parser.add_argument("--radio-baseline", action="store_true",
+                        help="Include coarse, read-only radio inventory; never an isolation verdict")
     parser.add_argument("--output", type=Path, required=True,
                         help="New private directory containing report.json and summary.txt")
     args = parser.parse_args(argv)
@@ -154,7 +158,7 @@ def main(argv=None):
     except OSError as error:
         parser.error(f"cannot create a new private output directory: {error}")
     ctx = Context(adb)
-    checks = inspect(ctx, selections, args.root_mode)
+    checks = inspect(ctx, selections, args.root_mode, radio_baseline=args.radio_baseline)
     counts = Counter(check["status"] for check in checks)
     report = {
         "schema_version": 1,
