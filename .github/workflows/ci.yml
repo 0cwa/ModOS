@@ -37,6 +37,7 @@ jobs:
           bash tests/root_mode_both_test.sh
           bash tests/module_selection_test.sh
           python3 tests/pdx235_modular_health_test.py
+          python3 tests/pdx235_policy_input_comparison_test.py
 
       - name: Qualify Magisk APK signatures and real boot patching
         shell: bash
@@ -237,6 +238,7 @@ jobs:
           bash tests/exfat_source_asset_test.sh
           bash tests/custota_device_alias_test.sh
           python3 tests/pdx235_modular_health_test.py
+          python3 tests/pdx235_policy_input_comparison_test.py
           bash tests/boot_animation_config_test.sh
           bash tests/boot_animation_registration_test.sh
           python3 tests/boot_animation_test.py
