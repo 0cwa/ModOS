@@ -75,6 +75,17 @@ class ForkDrift(unittest.TestCase):
                      'upstream only  "added"', "AFSR  1.0 -> 2.0  ModOS 2.0  version matches"]:
             self.assertIn(text, output)
 
+    def test_module_versions_across_layouts(self):
+        old = self.save({"src/declarations.sh": 'VERSION[BCR]="${VERSION[BCR]:-3.11}"'})
+        latest = self.save({"src/declarations.sh": 'VERSION[BCR]="${VERSION[BCR]:-3.12}"'})
+        local = self.save({"src/declarations.sh": 'VERSION[AVBROOT_SETUP]="' + 'a' * 40 + '"',
+                           "src/modules/versions.sh": 'VERSION[BCR]="${VERSION[BCR]:-3.12}"\n'
+                                                      'VERSION[MICROG]="v0.3.19.252432"'})
+        self.assertIn('BCR  3.11 -> 3.12  ModOS 3.12  version matches',
+                      '\n'.join(drift.compare_versions(old, latest, local)))
+        self.assertEqual(drift.versions(local)["MICROG"], "v0.3.19.252432")
+        self.assertEqual(drift.versions(local)["AVBROOT_SETUP"], 'a' * 40)
+
     def test_unrelated_history_refused(self):
         self.git("checkout", "--orphan", "other", "-q")
         ref = self.save({"other": "a"})

@@ -37,7 +37,7 @@ Executable tools are **not** expected to be preinstalled in `PATH`. PixeneOS aut
 
 The maintained `0cwa/my-avbroot-setup` helper is pinned to an exact Git revision and checked by the compatibility manifest in [`tools/compat/avbroot_setup_compat.json`](tools/compat/avbroot_setup_compat.json). Its Python dependencies are installed from its `pyproject.toml` with `uv`.
 
-Module versions are selected in `src/declarations.sh`; disabled modules are neither acquired nor passed to the patch helper.
+Module versions are selected in `src/modules/versions.sh`; disabled modules are neither acquired nor passed to the patch helper.
 
 ### Build diagnostics and MSD compatibility
 
