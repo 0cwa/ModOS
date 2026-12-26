@@ -81,6 +81,27 @@ jobs:
             --rootless "$work/rootless.zip" --rootless-sha256 7f516481b305e1524ba36ece66e039f65a3dd0283927825e9a28f74279a249e2 \
             --magisk "$work/magisk.zip" --magisk-sha256 1560ca48817cb04fe24d87a9e0515617ddf0fc615ccef5960b92f5cbbc14457a \
             > "$work/comparison.json"
+      - name: Validate receipt and summarize public policy input counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_WORKSPACE/policy-qualification/comparison.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text())
+          assert report["schema"] == "modos-pdx235-policy-input-comparison-v1"
+          for variant, partitions in report["differences"].items():
+              for partition, changes in partitions.items():
+                  counts = ", ".join(f"{key}={len(changes[key])}" for key in ("unchanged", "changed", "added", "removed"))
+                  print(f"{variant} {partition}: {counts}")
+                  if partition in ("vendor", "odm"):
+                      key = "precompiled_sepolicy"
+                      old = report["policy_input_sha256"]["source"][partition].get(key)
+                      new = report["policy_input_sha256"][variant][partition].get(key)
+                      print(f"  precompiled policy byte identity: {old == new if old and new else 'not both present'}")
+          print("Rootless/Magisk policy input inventories identical:",
+                report["policy_input_sha256"]["rootless"] == report["policy_input_sha256"]["magisk"])
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pdx235-policy-input-comparison-dec25
