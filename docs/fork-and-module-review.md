@@ -18,7 +18,7 @@ There are three different questions for a maintainer.
 | Question | Measured result | Decision |
 | --- | --- | --- |
 | What arrived upstream? | 21 upstream-only commits collapse to seven changed lines in two files. | Review the net change. Avoid 21 separate alerts. |
-| What still needs porting? | AFSR 2.2.0 and avbroot 3.41.1 match the [tool locks](../locks/executable-tools-v1.json). BCR 3.12, Custota 6.13 and MSD 2.9 match [declarations](../src/declarations.sh). [Renovate](../.github/workflows/renovate.yml) pins the exact commit returned by the v48.0.3 tag (`cd01a7e`). The helper is deliberately forked. | Record the six matches and review the helper separately. None of these comparisons qualifies an output. |
+| What still needs porting? | AFSR 2.2.0 and avbroot 3.41.1 match the [tool locks](../locks/executable-tools-v1.json). BCR 3.12, Custota 6.13 and MSD 2.9 match [module versions](../src/modules/versions.sh). [Renovate](../.github/workflows/renovate.yml) pins the exact commit returned by the v48.0.3 tag (`cd01a7e`). The helper is deliberately forked. | Record the six matches and review the helper separately. None of these comparisons qualifies an output. |
 | Where will a future merge hurt? | Of 24 upstream paths, 23 differ and only `.prettierrc.json` matches. ModOS adds 420 paths, including 172 under the vendored sepatch tree. Of 4,933 added lines across shared paths, 1,800 are in [util_functions.sh](../src/util_functions.sh). | Prioritize repeated edits to shared code. Report tests, evidence, vendored code and original features separately. Moving files to improve a counter buys little. |
 
 Reproduce from a clone containing both commits. Fetch the exact upstream object

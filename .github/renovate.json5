@@ -64,7 +64,7 @@
     {
       description: "Require explicit upstream-lead and lock review for fork dependencies",
       matchManagers: ["custom.regex"],
-      matchFileNames: ["/^src\\/declarations\\.sh$/"],
+      matchFileNames: ["/^src\\/modules\\/versions\\.sh$/"],
       automerge: false,
       dependencyDashboardApproval: true,
       prBodyNotes: [
@@ -86,7 +86,7 @@
     },
     {
       customType: "regex",
-      managerFilePatterns: ["/^src/declarations\\.sh$/"],
+      managerFilePatterns: ["/^src/modules/versions\\.sh$/"],
       matchStrings: ['VERSION\\[MICROG\\]="(?<currentValue>v[0-9.]+)"'],
       depNameTemplate: "microg/GmsCore",
       datasourceTemplate: "github-releases",
@@ -97,7 +97,7 @@
     // a master-tip digest proposal can be a downgrade.
     {
       customType: "regex",
-      managerFilePatterns: ["/src/declarations.sh/"],
+      managerFilePatterns: ["/^src/modules/versions\\.sh$/"],
       matchStrings: [
         'VERSION\\[CUSTOTA\\]=\\"\\$\\{VERSION\\[CUSTOTA\\]:-(?<currentValue>.*?)\\}"',
       ],
@@ -106,7 +106,7 @@
     },
     {
       customType: "regex",
-      managerFilePatterns: ["/src/declarations.sh/"],
+      managerFilePatterns: ["/^src/modules/versions\\.sh$/"],
       matchStrings: [
         'VERSION\\[ALTERINSTALLER\\]=\\"\\$\\{VERSION\\[ALTERINSTALLER\\]:-(?<currentValue>.*?)\\}"',
       ],
@@ -115,7 +115,7 @@
     },
     {
       customType: "regex",
-      managerFilePatterns: ["/src/declarations.sh/"],
+      managerFilePatterns: ["/^src/modules/versions\\.sh$/"],
       matchStrings: [
         'VERSION\\[MSD\\]=\\"\\$\\{VERSION\\[MSD\\]:-(?<currentValue>.*?)\\}"',
       ],
@@ -124,7 +124,7 @@
     },
     {
       customType: "regex",
-      managerFilePatterns: ["/src/declarations.sh/"],
+      managerFilePatterns: ["/^src/modules/versions\\.sh$/"],
       matchStrings: [
         'VERSION\\[BCR\\]=\\"\\$\\{VERSION\\[BCR\\]:-(?<currentValue>.*?)\\}"',
       ],
@@ -133,7 +133,7 @@
     },
     {
       customType: "regex",
-      managerFilePatterns: ["/src/declarations.sh/"],
+      managerFilePatterns: ["/^src/modules/versions\\.sh$/"],
       matchStrings: [
         'VERSION\\[OEMUNLOCKONBOOT\\]=\\"\\$\\{VERSION\\[OEMUNLOCKONBOOT\\]:-(?<currentValue>.*?)\\}"',
       ],

@@ -16,7 +16,6 @@ declare -A DECLARATION_CALLER_PRESENT
 _declarations_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${_declarations_source_dir}/config_schema.sh" || return 1
 source "${_declarations_source_dir}/logger.sh"
-unset _declarations_source_dir
 
 if [[ ! ${DECLARATION_CALLER_CAPTURED+x} ]]; then
   # Capture explicitly supplied caller values before declaration defaults are
@@ -107,15 +106,11 @@ PIXENEOS_AVBROOT_SETUP_SOURCE="${PIXENEOS_AVBROOT_SETUP_SOURCE:-}"
 PIXENEOS_DEVELOPMENT_PROFILE="${PIXENEOS_DEVELOPMENT_PROFILE:-}"
 
 # Application version variables
-VERSION[ALTERINSTALLER]="${VERSION[ALTERINSTALLER]:-2.4}"
-VERSION[MICROG]="v0.3.19.252432" # reviewed helper lock; Renovate proposes releases
+source "${_declarations_source_dir}/modules/versions.sh" || return 1
+unset _declarations_source_dir
 VERSION[AVBROOT_SETUP]="cb1e3eec40aff7ab8c37ad72b721dd870b70c5cd" # Native adapters, signed microG, reviewed publisher key rotation
-VERSION[BCR]="${VERSION[BCR]:-3.12}"
-VERSION[CUSTOTA]="${VERSION[CUSTOTA]:-6.13}"
 VERSION[GRAPHENEOS]="${VERSION[GRAPHENEOS]:-}"
 VERSION[MAGISK]="${VERSION[MAGISK]:-}"
-VERSION[MSD]="${VERSION[MSD]:-2.9}"
-VERSION[OEMUNLOCKONBOOT]="${VERSION[OEMUNLOCKONBOOT]:-1.4}"
 
 # Magisk
 MAGISK[URL]="${DOMAIN}/${MAGISK[REPOSITORY]}"

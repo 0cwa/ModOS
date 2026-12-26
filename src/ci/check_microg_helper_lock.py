@@ -13,7 +13,8 @@ from microg_spoof_patch import load_certificate_der, validate_companion_lock
 
 def main():
     declarations = Path('src/declarations.sh').read_text()
-    release = re.search(r'^VERSION\[MICROG\]="(v[0-9.]+)"', declarations, re.M)[1]
+    versions = Path('src/modules/versions.sh').read_text()
+    release = re.search(r'^VERSION\[MICROG\]="(v[0-9.]+)"', versions, re.M)[1]
     revision = re.search(r'^VERSION\[AVBROOT_SETUP\]="([0-9a-f]{40})"', declarations, re.M)[1]
     for suffix in ('', '-modos'):
         with urlopen(f'https://raw.githubusercontent.com/0cwa/my-avbroot-setup/{revision}/locks/microg-{release}{suffix}.json', timeout=30) as response:

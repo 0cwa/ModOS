@@ -90,7 +90,14 @@ def table(rows):
 
 def versions(ref):
     text = git("show", ref + ":src/declarations.sh").decode()
+    # PixeneOS and older ModOS commits keep module defaults in declarations.
+    module_path = "src/modules/versions.sh"
+    if git("ls-tree", "--name-only", ref, "--", module_path):
+        text += "\n" + git("show", ref + ":" + module_path).decode()
     values = dict(re.findall(r'^VERSION\[(\w+)\]="\$\{VERSION\[\1\]:-([\w.-]+)\}"', text, re.M))
+    microg = re.search(r'^VERSION\[MICROG\]="(v[0-9.]+)"', text, re.M)
+    if microg:
+        values["MICROG"] = microg[1]
     pin = re.search(r'^VERSION\[AVBROOT_SETUP\]="([a-f0-9]{40})"', text, re.M)
     if pin:
         values["AVBROOT_SETUP"] = pin[1]

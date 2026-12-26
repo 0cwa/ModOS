@@ -81,7 +81,9 @@ enablement flags, signed ZIP and helper URLs, and download order. Bootstrap
 the locked host tools as a batch before requesting module archives. Magisk
 uses its own digest-checked path. The download checks in
 [verifier.sh](../src/verifier.sh) establish file presence for signed ZIPs.
-The helper checks their signatures.
+The helper checks their signatures. Maintain signed ZIP versions and the
+microG release selector in [versions.sh](../src/modules/versions.sh). The
+helper revision stays in [declarations.sh](../src/declarations.sh).
 Use [prepare.sh](../src/modules/prepare.sh) for adapter staging, locked
 catalog inputs and per-module preconditions. Keep acquisition before source
 unpacking and local preconditions before argument assembly. Use
