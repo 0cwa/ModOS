@@ -13,7 +13,8 @@ _ALLOWED = re.compile(
     r"test -f /[a-zA-Z0-9._/-]+|"
     r"cat /product/etc/permissions/privapp-permissions-com\.google\.android\.gms\.xml|"
     r"cat /proc/sys/kernel/random/boot_id|"
-    r"getprop init\.svc\.vendor\.usbgadget-hal|ps -A -o LABEL,ARGS)"
+    r"getprop init\.svc\.vendor\.usbgadget-hal|ps -A -o LABEL,ARGS|"
+    r"ls -1 /sys/kernel/iommu_groups|ls -1 /sys/class/iommu)"
 )
 
 @dataclass(frozen=True)
