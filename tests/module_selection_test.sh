@@ -450,6 +450,21 @@ test_invalid_bcr_fails_before_build_side_effects() (
   done
 )
 
+test_adapter_failure_stops_remaining_preparation() (
+  reset_fixture adapter-failure
+  ADDITIONALS[BOOT_ANIMATION]=true
+  ADDITIONALS[DISABLE_SYSTEM_UPDATER]=true
+  local stages=()
+  prepare_boot_animation_module() { stages+=(animation); return 1; }
+  prepare_disable_system_updater_module() { stages+=(updater); }
+  append_enabled_module_arguments() { stages+=(arguments); }
+  if run_patch >/dev/null 2>&1; then
+    fail 'failed adapter preparation did not stop patch_ota'
+  fi
+  [[ "${stages[*]}" == animation ]] || fail "unexpected preparation order: ${stages[*]}"
+  [[ "${#CAPTURED_ARGS[@]}" == 0 ]] || fail 'helper ran after adapter failure'
+)
+
 test_module_argument_failure_prevents_helper_execution() (
   reset_fixture module-argument-failure
   append_enabled_module_arguments() { return 1; }
@@ -1076,6 +1091,7 @@ test_all_modules_can_be_disabled
 test_bcr_selection_follows_rom_family
 test_bcr_dependency_acquisition_uses_effective_selection
 test_invalid_bcr_fails_before_build_side_effects
+test_adapter_failure_stops_remaining_preparation
 test_module_argument_failure_prevents_helper_execution
 test_special_cases_remain_available
 test_pdx235_msd_uses_the_signed_adapter_and_odm_collection

@@ -23,12 +23,13 @@ def main() -> None:
     assert entry['source'] == 'adapters/fsck_sysfs_sepolicy.py'
     assert entry['sha256'] == hashlib.sha256((ROOT / entry['source_path']).read_bytes()).hexdigest()
 
-    util = (ROOT / 'src/util_functions.sh').read_text()
+    util = (ROOT / 'src/modules/prepare.sh').read_text()
     start = util.index('function prepare_fsck_sysfs_sepolicy_module()')
-    end = util.index('\n# Register the locked Termux exfatprogs binary adapter', start)
+    end = util.index('\n}', start)
     preparation = util[start:end]
     assert 'registry.py' not in preparation
     assert 'lib/modules' not in preparation
+    util = (ROOT / 'src/util_functions.sh').read_text()
     assert 'prepare_adapter_extension' in util
     assert 'args+=(--adapter-extension "${ADAPTER_EXTENSION_PATH}")' in util
 

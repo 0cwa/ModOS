@@ -43,12 +43,12 @@ class SelectionContractTest(unittest.TestCase):
             self.check()
 
     def test_missing_helper_argument(self):
-        self.replace('src/util_functions.sh', '    "bcr:BCR"\n', '')
+        self.replace(checker.ARGUMENTS, '    "bcr:BCR"\n', '')
         with self.assertRaisesRegex(ValueError, 'argument routing'):
             self.check()
 
     def test_miswired_helper_argument(self):
-        self.replace('src/util_functions.sh', '"bcr:BCR"', '"bcr:CUSTOTA"')
+        self.replace(checker.ARGUMENTS, '"bcr:BCR"', '"bcr:CUSTOTA"')
         with self.assertRaisesRegex(ValueError, 'argument routing'):
             self.check()
 
@@ -87,18 +87,23 @@ class SelectionContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'health registration'):
             self.check()
 
+    def test_missing_module_dispatch(self):
+        self.replace('src/util_functions.sh', 'prepare_enabled_adapters', 'omitted_dispatch')
+        with self.assertRaisesRegex(ValueError, 'argument dispatch'):
+            self.check()
+
     def test_missing_adapter_preparation(self):
-        self.replace('src/util_functions.sh', '! prepare_shizuku_module "${my_avbroot_setup}"', '! omitted_preparation "${my_avbroot_setup}"')
+        self.replace(checker.PREPARATION, '! prepare_shizuku_module "${my_avbroot_setup}"', '! omitted_preparation "${my_avbroot_setup}"')
         with self.assertRaisesRegex(ValueError, 'local adapter preconditions'):
             self.check()
 
     def test_missing_catalog_composer(self):
-        self.replace('src/util_functions.sh', 'compose_locked_inputs.py', 'removed_catalog_composer.py')
+        self.replace(checker.PREPARATION, 'compose_locked_inputs.py', 'removed_catalog_composer.py')
         with self.assertRaisesRegex(ValueError, 'combined locked catalog preparation'):
             self.check()
 
     def test_missing_extension_staging_boundary(self):
-        self.replace('src/util_functions.sh', 'tools/modules/build_adapter_extension.py', 'removed_adapter_builder.py')
+        self.replace(checker.PREPARATION, 'tools/modules/build_adapter_extension.py', 'removed_adapter_builder.py')
         with self.assertRaisesRegex(ValueError, 'trusted adapter extension staging'):
             self.check()
 
@@ -118,7 +123,7 @@ class SelectionContractTest(unittest.TestCase):
             self.check()
 
     def test_snatchlock_pilot_must_reach_the_locked_catalog(self):
-        self.replace('src/util_functions.sh', 'selected_modules+=(snatchlock)', 'selected_modules+=(other)')
+        self.replace(checker.PREPARATION, 'selected_modules+=(snatchlock)', 'selected_modules+=(other)')
         with self.assertRaisesRegex(ValueError, 'snatchlock: locked catalog selection'):
             self.check()
 

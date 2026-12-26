@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in src/*.sh src/ci/*.sh tests/*.sh; do
+          for file in src/*.sh src/ci/*.sh src/modules/*.sh tests/*.sh; do
             bash -n "${file}"
           done
 

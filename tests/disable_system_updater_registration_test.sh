@@ -37,9 +37,9 @@ assert entry['source_path'] == 'src/disable_system_updater.py'
 assert entry['source'] == 'adapters/disable_system_updater.py'
 assert entry['sha256'] == hashlib.sha256((root / entry['source_path']).read_bytes()).hexdigest()
 
-util = (root / 'src/util_functions.sh').read_text()
+util = (root / 'src/modules/prepare.sh').read_text()
 start = util.index('function prepare_disable_system_updater_module()')
-end = util.index('\n# Register the local Shizuku adapter', start)
+end = util.index('\n}', start)
 body = util[start:end]
 assert 'registry.py' not in body
 assert 'helper_root}/lib/modules' not in body
