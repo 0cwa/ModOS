@@ -63,6 +63,9 @@ revision in the compatibility contract; the consumer validator checks pristine
 source and never rewrites it. Preserve existing legacy CLI argument order and
 catalog schema migration.
 
+Register typed module settings and their defaults in [config.sh](../src/modules/config.sh).
+The main schema sources this block in TOML order before applying caller overrides.
+
 Keep device, ROM and publication rules in [rom_profiles.sh](../src/rom_profiles.sh).
 Call the same eligibility functions during fingerprinting and preparation.
 [inputs.sh](../src/modules/inputs.sh) resolves shared payloads and checked-in
