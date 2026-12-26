@@ -166,6 +166,13 @@ jobs:
                   summaries[flavor] = summary(conf)
               source, candidate = [summaries[f] for f in ("source", "rootless")]
               added, removed = candidate[0] - source[0], source[0] - candidate[0]
+              def custota_endpoint(grant):
+                  return any(part.startswith("custota") for part in grant[:2])
+              def matches_cloned_untrusted_app(grant):
+                  if "custota_app" not in grant[:2]:
+                      return False
+                  mapped = tuple("untrusted_app" if part == "custota_app" else part for part in grant[:2]) + grant[2:]
+                  return mapped in source[0]
               result = {
                   "parser_sha256": sha256(work / "read-policy"),
                   "source_permissive_count": len(source[1]),
@@ -178,6 +185,12 @@ jobs:
                   "candidate_conditional_allow_statements_not_compared": candidate[2],
                   "radio_named_permission_tuples_added": sum(radio_named(grant) for grant in added),
                   "radio_named_permission_tuples_removed": sum(radio_named(grant) for grant in removed),
+                  "added_tuples_with_custota_endpoint": sum(custota_endpoint(grant) for grant in added),
+                  "added_tuples_matching_untrusted_app_template": sum(matches_cloned_untrusted_app(grant) for grant in added),
+                  "radio_named_added_with_custota_endpoint": sum(radio_named(grant) and custota_endpoint(grant) for grant in added),
+                  "radio_named_added_matching_untrusted_app_template": sum(radio_named(grant) and matches_cloned_untrusted_app(grant) for grant in added),
+                  "source_radio_named_permissive_types": sum(bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", name, re.I)) for name in source[1]),
+                  "candidate_radio_named_permissive_types": sum(bool(re.search(r"radio|rild|modem|wlan|wifi|bluetooth", name, re.I)) for name in candidate[1]),
                   "limitations": "Compiled ODM parser-derived unconditional allow tuples only; excludes conditional and extended permissions; name heuristic incomplete; no init selection, runtime or DMA verdict."
               }
               print(json.dumps(result, indent=2, sort_keys=True))
