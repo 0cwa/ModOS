@@ -21,8 +21,8 @@ source "${_util_functions_source_dir}/release_artifacts.sh" || return 1
 source "${_util_functions_source_dir}/patch_ota.sh" || return 1
 unset _util_functions_source_dir
 source src/exchange.sh
-source src/fetcher.sh
-source src/verifier.sh
+source src/fetcher.sh || return 1
+source src/verifier.sh || return 1
 source src/debug_module_setup.sh
 source src/rom_profiles.sh
 

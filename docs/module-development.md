@@ -106,7 +106,7 @@ when these steps run and stops on failure. Keep module-specific branches
 inside the sourced files.
 
 When reconciling PixeneOS changes, check the following ModOS files for
-functions that moved out of the upstream utility script.
+functions that moved out of the upstream scripts.
 
 | Build step | ModOS implementation | Focused test |
 | --- | --- | --- |
@@ -115,6 +115,8 @@ functions that moved out of the upstream utility script.
 | Boot target, Magisk evidence and rootless image comparison | [verify_root_outputs.sh](../src/verify_root_outputs.sh) | [Boot image verification](../tests/magisk_output_verification_test.sh) |
 | OTA patching orchestration, source guards and helper invocation | [patch_ota.sh](../src/patch_ota.sh) | [Module selection](../tests/module_selection_test.sh) and [GrapheneOS source OTA](../tests/grapheneos_source_ota_test.sh) |
 | Release download URLs and Custota variant sidecars | [release_artifacts.sh](../src/release_artifacts.sh) | [Release URL configuration](../tests/release_url_config_test.sh) and [Paired outputs](../tests/root_mode_both_test.sh) |
+| OTA provider metadata, digest verification and staged archive retries | [ota_providers.sh](../src/ota_providers.sh) | [Provider acquisition](../tests/provider_acquisition_test.sh) |
+| Checked-in locked input validation | [locked_inputs.sh](../src/locked_inputs.sh) | [Verifier](../tests/verifier_test.sh) |
 
 For a selectable module, update the index and the actual consumers together:
 typed configuration, workflow defaults/forwarding, acquisition and preparation,

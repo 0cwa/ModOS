@@ -3,11 +3,13 @@
 # Copyright (C) 2026 PixeneOS contributors
 
 # Shared build inputs for fingerprinting, adapter preparation and OTA checks.
+_MODOS_LOCKED_INPUTS_SCRIPT="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)/locked_inputs.sh" || return 1
+
 function _locked_input_digest() {
   local input_path="${1}"
 
   if ! declare -F verify_checked_in_locked_input >/dev/null; then
-    source src/verifier.sh
+    source "${_MODOS_LOCKED_INPUTS_SCRIPT}" || return 1
   fi
   verify_checked_in_locked_input "${input_path}" || return 1
   local digest
