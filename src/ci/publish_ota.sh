@@ -26,39 +26,11 @@
 set -o nounset -o pipefail -o errexit
 
 # Recheck the same supported publication scope when invoked directly.
-_publish_ci_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+_publish_ci_dir="$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+source "${_publish_ci_dir}/publish_common.sh"
 source "${_publish_ci_dir}/pdx235_release_quarantine.sh"
 source "${_publish_ci_dir}/publish_custota_device_alias.sh"
 source "${_publish_ci_dir}/companion_continuity.sh"
-
-die() {
-  echo "::error::$*" >&2
-  return 1
-}
-
-require_value() {
-  local name="${1}"
-  local value="${2-}"
-
-  [[ -n "${value}" && "${value}" != *$'\n'* && "${value}" != *$'\r'* ]] ||
-    die "${name} is required and must not contain line breaks"
-}
-
-require_slug() {
-  local name="${1}"
-  local value="${2}"
-
-  [[ "${value}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
-    die "${name} contains unsupported characters"
-}
-
-require_regular_file() {
-  local name="${1}"
-  local path="${2}"
-
-  [[ -f "${path}" ]] || die "Missing ${name}: ${path}"
-  [[ -s "${path}" ]] || die "Empty ${name}: ${path}"
-}
 
 ROM_FAMILY="${ROM_FAMILY-}"
 ROM_PROFILE_PROVIDER="${ROM_PROFILE_PROVIDER-}"
@@ -112,67 +84,20 @@ require_slug ROM_FAMILY "${ROM_FAMILY}"
 require_slug ROM_PROFILE_PROVIDER "${ROM_PROFILE_PROVIDER}"
 require_slug DEVICE_NAME "${DEVICE_NAME}"
 require_slug GRAPHENEOS_VERSION "${GRAPHENEOS_VERSION}"
-[[ "${ROM_FLAVOR}" == 'magisk' || "${ROM_FLAVOR}" == 'rootless' ]] ||
-  die "ROM_FLAVOR must be magisk or rootless"
-[[ "${MODULE_SELECTION_FINGERPRINT}" =~ ^[0-9a-f]{64}$ ]] ||
-  die "MODULE_SELECTION_FINGERPRINT must be a SHA-256 fingerprint"
 
-artifact_name="$(basename -- "${OTA_ARTIFACT_PATH}")"
-selection_metadata_name="$(basename -- "${SELECTION_METADATA_PATH}")"
-metadata_name="$(basename -- "${OTA_METADATA_PATH}")"
-[[ "${artifact_name}" == "${OTA_ARTIFACT_PATH}" ]] ||
-  die "OTA_ARTIFACT_PATH must name a file in the current workspace"
-[[ "${selection_metadata_name}" == "${SELECTION_METADATA_PATH}" ]] ||
-  die "SELECTION_METADATA_PATH must name a file in the current workspace"
-[[ "${metadata_name}" == "${OTA_METADATA_PATH}" ]] ||
-  die "OTA_METADATA_PATH must name a file in the current workspace"
-[[ "${metadata_name}" == "${DEVICE_NAME}.json" ]] ||
-  die "OTA_METADATA_PATH must be the canonical device metadata path"
-[[ "${selection_metadata_name}" == "${artifact_name}.selection.json" ]] ||
-  die "Selection metadata does not belong to the OTA artifact"
+validate_publication_variant \
+  "${ROM_FLAVOR}" \
+  "${OTA_ARTIFACT_PATH}" \
+  "${SELECTION_METADATA_PATH}" \
+  "${OTA_METADATA_PATH}" \
+  "${MODULE_SELECTION_FINGERPRINT}" \
+  true
 
-require_regular_file "OTA artifact" "${OTA_ARTIFACT_PATH}"
-require_regular_file "OTA signature" "${OTA_ARTIFACT_PATH}.csig"
-require_regular_file "selection metadata" "${SELECTION_METADATA_PATH}"
-require_regular_file "generated device metadata" "${OTA_METADATA_PATH}"
-
-# The selection document is the canonical local proof that the release asset
-# belongs to this resolved variant. Do not reconstruct these fields here.
-jq -e \
-  --arg artifact "${artifact_name}" \
-  --arg device "${DEVICE_NAME}" \
-  --arg family "${ROM_FAMILY}" \
-  --arg version "${GRAPHENEOS_VERSION}" \
-  --arg fingerprint "${MODULE_SELECTION_FINGERPRINT}" \
-  --arg scope "${OUTPUT_SCOPE}" '
-    type == "object" and
-    .schema_version == 2 and
-    .artifact_name == $artifact and
-    .device == $device and
-    .rom_family == $family and
-    .grapheneos_version == $version and
-    .module_selection_fingerprint == $fingerprint and
-    .output_scope == $scope
-  ' "${SELECTION_METADATA_PATH}" >/dev/null ||
-  die "Selection metadata does not match the resolved publication variant"
-
-# The release action must have completed before this step. Verify all assets
-# by exact name before checking out gh-pages or changing either OTA pointer.
-asset_names="$(gh release view "${GRAPHENEOS_VERSION}" --json assets --jq '.assets[].name')" ||
-  die "Could not verify release assets for ${GRAPHENEOS_VERSION}"
-for expected_asset in \
-  "${artifact_name}" \
-  "${artifact_name}.csig" \
-  "${selection_metadata_name}"; do
-  grep -Fxq -- "${expected_asset}" <<<"${asset_names}" ||
-    die "Release is missing expected asset: ${expected_asset}"
-done
-if [[ "${ADDITIONALS_EXFATPROGS_FSCK:-false}" == true ]]; then
-  require_value EXFAT_SOURCE_BUNDLE_NAME "${EXFAT_SOURCE_BUNDLE_NAME-}"
-  require_value EXFAT_SOURCE_BUNDLE_SHA256 "${EXFAT_SOURCE_BUNDLE_SHA256-}"
-  bash "${_publish_ci_dir}/verify_release_asset.sh" \
-    "${GRAPHENEOS_VERSION}" "${EXFAT_SOURCE_BUNDLE_NAME}" "${EXFAT_SOURCE_BUNDLE_SHA256}"
-fi
+verify_published_release_assets \
+  "${GRAPHENEOS_VERSION}" \
+  "${OTA_ARTIFACT_PATH}" \
+  "${OTA_ARTIFACT_PATH}.csig" \
+  "${SELECTION_METADATA_PATH}"
 echo "Verified release assets for ${GRAPHENEOS_VERSION}."
 
 prepare_companion_publication_snapshot "--${ROM_FLAVOR}" \
@@ -183,11 +108,7 @@ git config user.email "${GIT_COMMIT_EMAIL-}"
 git config user.name "${GIT_COMMIT_NAME-}"
 current_commit="$(git rev-parse --short HEAD)"
 
-git checkout gh-pages
-if [[ -n "${COMPANION_FEED_SNAPSHOT:-}" ]]; then
-  [[ "$(git rev-parse HEAD)" == "${COMPANION_FEED_SNAPSHOT}" ]] ||
-    die 'Canonical feed commit changed before publication'
-fi
+checkout_verified_gh_pages
 target_file="${ROM_FLAVOR}/${DEVICE_NAME}.json"
 variant_file="variants/${ROM_FAMILY}/${ROM_FLAVOR}/${DEVICE_NAME}-${MODULE_SELECTION_FINGERPRINT}.json"
 mkdir -p -- "${ROM_FLAVOR}" "$(dirname -- "${variant_file}")"
@@ -199,17 +120,7 @@ git add -- "${target_file}" "${variant_file}"
 # metadata also when only one OTA flavor is published.
 publish_custota_device_alias "${ROM_FAMILY}" "${DEVICE_NAME}" "${ROM_FLAVOR}" "${target_file}"
 
-if [[ "${RELEASE_TYPE}" == 'force-publish' ]]; then
-  marker_file="force-publish/${DEVICE_NAME}.marker"
-  mkdir -p -- "$(dirname -- "${marker_file}")"
-  printf 'force-publish run %s (attempt %s)\n' \
-    "${GITHUB_RUN_ID-unknown}" "${GITHUB_RUN_ATTEMPT-unknown}" >"${marker_file}"
-  git add -- "${marker_file}"
-fi
-
-if ! git diff-index --quiet HEAD; then
-  git commit -m "release(${current_commit}): publish ${ROM_FAMILY} ${GRAPHENEOS_VERSION} ${MODULE_SELECTION_FINGERPRINT}"
-  git push origin gh-pages
-fi
+commit_and_push_published_metadata \
+  "release(${current_commit}): publish ${ROM_FAMILY} ${GRAPHENEOS_VERSION} ${MODULE_SELECTION_FINGERPRINT}"
 
 echo "Published OTA metadata for ${ROM_FAMILY}/${ROM_FLAVOR}/${DEVICE_NAME}."
