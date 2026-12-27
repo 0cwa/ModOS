@@ -118,6 +118,7 @@ functions that moved out of the upstream scripts.
 | OTA provider metadata, digest verification and staged archive retries | [ota_providers.sh](../src/ota_providers.sh) | [Provider acquisition](../tests/provider_acquisition_test.sh) |
 | Checked-in locked input validation | [locked_inputs.sh](../src/locked_inputs.sh) | [Verifier](../tests/verifier_test.sh) |
 | Shared CI OTA publication validation and release-asset checks | [publish_common.sh](../src/ci/publish_common.sh) | [Publication helper](../tests/publication_helper_test.sh) and [Companion continuity](../tests/companion_continuity_test.py) |
+| Release API validation and selection-metadata matching | [release_selection_match.sh](../src/ci/release_selection_match.sh) | [Existing-build preflight](../tests/release_existing_build_test.sh) and [pdx235 preflight](../tests/pdx235_existing_build_preflight_test.sh) |
 
 For a selectable module, update the index and the actual consumers together:
 typed configuration, workflow defaults/forwarding, acquisition and preparation,
