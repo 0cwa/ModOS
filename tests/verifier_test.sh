@@ -211,6 +211,26 @@ test_locked_input_rejects_worktree_index_mode_and_path_aliases() {
   fi
 }
 
+test_inputs_lazy_loads_locked_input_verifier_after_cd() {
+  local digest_file="${TEST_ROOT}/lazy-digest.txt"
+  local digest
+
+  bash -c '
+    set -euo pipefail
+    CDPATH=. source src/modules/inputs.sh
+    cd docs
+    _locked_input_digest ../locks/executable-tools-v1.json >"${1}"
+    if declare -F verify_downloads >/dev/null; then
+      echo "lazy locked-input loader unexpectedly loaded verifier.sh" >&2
+      exit 1
+    fi
+  ' _ "${digest_file}" || fail "lazy locked-input loader failed after changing directory under CDPATH=."
+
+  digest="$(<"${digest_file}")"
+  [[ "${digest}" =~ ^[0-9a-f]{64}$ ]] ||
+    fail "lazy locked-input loader returned invalid digest: ${digest}"
+}
+
 test_matching_signature_succeeds
 test_missing_signature_fails
 test_wrong_module_signature_fails
@@ -219,5 +239,6 @@ test_empty_magisk_apk_is_rejected
 test_magisk_uses_artifact_verifier
 test_locked_executables_rejected_without_retry
 test_locked_input_rejects_worktree_index_mode_and_path_aliases
+test_inputs_lazy_loads_locked_input_verifier_after_cd
 
 echo "verifier tests passed"
