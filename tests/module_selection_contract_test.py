@@ -120,8 +120,13 @@ class SelectionContractTest(unittest.TestCase):
             self.check()
 
     def test_missing_module_dispatch(self):
-        self.replace('src/util_functions.sh', 'prepare_enabled_adapters', 'omitted_dispatch')
+        self.replace(checker.PATCH_OTA, 'prepare_enabled_adapters', 'omitted_dispatch')
         with self.assertRaisesRegex(ValueError, 'argument dispatch'):
+            self.check()
+
+    def test_missing_patch_ota_source(self):
+        self.replace('src/util_functions.sh', 'source "${_util_functions_source_dir}/patch_ota.sh" || return 1', ':')
+        with self.assertRaisesRegex(ValueError, 'source src/patch_ota.sh'):
             self.check()
 
     def test_missing_adapter_preparation(self):

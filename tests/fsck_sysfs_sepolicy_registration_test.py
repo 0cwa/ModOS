@@ -29,7 +29,7 @@ def main() -> None:
     preparation = util[start:end]
     assert 'registry.py' not in preparation
     assert 'lib/modules' not in preparation
-    util = (ROOT / 'src/util_functions.sh').read_text()
+    util = (ROOT / 'src/patch_ota.sh').read_text()
     assert 'prepare_adapter_extension' in util
     assert 'args+=(--adapter-extension "${ADAPTER_EXTENSION_PATH}")' in util
 

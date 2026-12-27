@@ -113,6 +113,8 @@ functions that moved out of the upstream utility script.
 | Helper checkout, virtual environment and locked tool bindings | [helper_environment.sh](../src/helper_environment.sh) | [Helper preflight](../tests/helper_preflight_test.sh) and [tool routing](../tests/executable_tool_routing_test.sh) |
 | Root mode, filenames and paired patch arguments | [ota_variants.sh](../src/ota_variants.sh) | [Paired outputs](../tests/root_mode_both_test.sh) |
 | Boot target, Magisk evidence and rootless image comparison | [verify_root_outputs.sh](../src/verify_root_outputs.sh) | [Boot image verification](../tests/magisk_output_verification_test.sh) |
+| OTA patching orchestration, source guards and helper invocation | [patch_ota.sh](../src/patch_ota.sh) | [Module selection](../tests/module_selection_test.sh) and [GrapheneOS source OTA](../tests/grapheneos_source_ota_test.sh) |
+| Release download URLs and Custota variant sidecars | [release_artifacts.sh](../src/release_artifacts.sh) | [Release URL configuration](../tests/release_url_config_test.sh) and [Paired outputs](../tests/root_mode_both_test.sh) |
 
 For a selectable module, update the index and the actual consumers together:
 typed configuration, workflow defaults/forwarding, acquisition and preparation,

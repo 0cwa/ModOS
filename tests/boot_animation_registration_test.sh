@@ -49,7 +49,7 @@ assert entry["source"] == "adapters/boot_animation.py"
 assert entry["sha256"] == hashlib.sha256((root / entry["source_path"]).read_bytes()).hexdigest()
 staging = util[util.index("function prepare_adapter_extension()"):
                util.index("function prepare_boot_animation_module()")]
-util = (root / "src/util_functions.sh").read_text()
+util = (root / "src/patch_ota.sh").read_text()
 start = util.index("function patch_ota_with_source()")
 patch = util[start:util.index("\n}", start)]
 assert "tools/modules/build_adapter_extension.py" in staging
