@@ -18,10 +18,11 @@ PREPARATION = 'src/modules/prepare.sh'
 MODULE_CONFIG = 'src/modules/config.sh'
 MAPPINGS = 'src/modules/mappings.sh'
 FINGERPRINT = 'src/modules/fingerprint.sh'
+PATCH_OTA = 'src/patch_ota.sh'
 SOURCES = (
     MODULE_CONFIG, MAPPINGS, FINGERPRINT, 'src/modules/acquisition.sh',
     ARGUMENTS, PREPARATION,
-    'src/config_schema.sh', 'src/util_functions.sh', 'src/rom_profiles.sh',
+    'src/config_schema.sh', 'src/util_functions.sh', PATCH_OTA, 'src/rom_profiles.sh',
     'src/ci/selection_variant.sh', '.github/workflows/build-rom.yml',
     'src/device/check_pdx235_modules.py',
     'tools/modules/adapter_extension.json',
@@ -186,7 +187,9 @@ def check_sources(root, data, sources):
         raise ValueError('pdx235 MSD helper route or selection identity is incomplete')
 
     adapter_stage = function_body(setup, 'prepare_adapter_extension')
-    patch_body = function_body(sources['src/util_functions.sh'], 'patch_ota_with_source')
+    if 'source "${_util_functions_source_dir}/patch_ota.sh" || return 1' not in sources['src/util_functions.sh']:
+        raise ValueError('src/util_functions.sh does not source src/patch_ota.sh')
+    patch_body = function_body(sources[PATCH_OTA], 'patch_ota_with_source')
     if 'prepare_enabled_adapters "${my_avbroot_setup}" || return 1' not in patch_body or \
             'append_enabled_module_arguments args || return 1' not in patch_body:
         raise ValueError('missing module preparation or argument dispatch')
