@@ -117,6 +117,7 @@ functions that moved out of the upstream scripts.
 | Release download URLs and Custota variant sidecars | [release_artifacts.sh](../src/release_artifacts.sh) | [Release URL configuration](../tests/release_url_config_test.sh) and [Paired outputs](../tests/root_mode_both_test.sh) |
 | OTA provider metadata, digest verification and staged archive retries | [ota_providers.sh](../src/ota_providers.sh) | [Provider acquisition](../tests/provider_acquisition_test.sh) |
 | Checked-in locked input validation | [locked_inputs.sh](../src/locked_inputs.sh) | [Verifier](../tests/verifier_test.sh) |
+| Shared CI OTA publication validation and release-asset checks | [publish_common.sh](../src/ci/publish_common.sh) | [Publication helper](../tests/publication_helper_test.sh) and [Companion continuity](../tests/companion_continuity_test.py) |
 
 For a selectable module, update the index and the actual consumers together:
 typed configuration, workflow defaults/forwarding, acquisition and preparation,
