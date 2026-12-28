@@ -66,7 +66,7 @@ The same test passed on the published December 18 Magisk 31.1 OTA (source SHA-25
 ## Encrypted offline Custota candidate
 
 The candidate uses the microG 0.3.19 refresh of the published 20261225 stock-exFAT Nightzuku + Magisk 31.1 OTA
-ending in `9f5f725.zip` (SHA-256 `83db145e51e0438bff8b8aac13537d8fddee6cc7c4ccb1876ecc7c56feea16a9`).
+ending in `0fc844a.zip` (byte-identical replacement for the superseded `9f5f725.zip`; SHA-256 `83db145e51e0438bff8b8aac13537d8fddee6cc7c4ccb1876ecc7c56feea16a9`).
 The signed payload retains the source OTA's normal eligibility metadata and
 adds only the modem partition. It does not update a shared feed.
 
