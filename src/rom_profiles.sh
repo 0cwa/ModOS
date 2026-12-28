@@ -5,6 +5,8 @@
 # ROM differences are data consumed by the common build path. Provider-specific
 # metadata parsing lives in ota_providers.sh.
 declare -gA ROM_PROFILE
+# Standalone callers can resolve a profile without loading the TOML schema.
+declare -gA TOML_CONFIG_VALUES
 
 _rom_profiles_source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${_rom_profiles_source_dir}/ci/selection_variant.sh" || return 1

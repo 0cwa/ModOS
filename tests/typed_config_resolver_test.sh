@@ -134,10 +134,20 @@ test_local_update_channel() (
     fail "invalid local channel silently fell back to the default"
   fi
 
-  printf '%s\n' '[device]' 'ROM_FAMILY = "lineageos"' >"${config}"
-  check_toml_env "${config}" >/dev/null
+  # Reload the shipped example after an explicit selection. It should leave
+  # the channel to the ROM even when a caller changes the target.
+  check_toml_env "${REPO_ROOT}/env.toml" >/dev/null
   resolve_rom_profile
-  assert_equals nightly "${GRAPHENEOS[UPDATE_CHANNEL]}" "omitted channel uses current ROM default"
+  assert_equals stable "${GRAPHENEOS[UPDATE_CHANNEL]}" "GrapheneOS example channel"
+
+  local channel
+  channel="$(env ROM_FAMILY=lineageos DEVICE_NAME=pdx235 bash -euo pipefail -c '
+    source src/util_functions.sh
+    check_toml_env >/dev/null
+    resolve_rom_profile
+    printf "%s" "${GRAPHENEOS[UPDATE_CHANNEL]}"
+  ')"
+  assert_equals nightly "${channel}" "LineageOS override of the shipped example"
 )
 
 test_precedence_and_omission() (
