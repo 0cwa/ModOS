@@ -142,7 +142,13 @@ function resolve_rom_profile() {
   apply_rom_module_policy || return 1
 
   GRAPHENEOS[OTA_BASE_URL]="${ROM_PROFILE[OTA_BASE_URL]}"
-  GRAPHENEOS[UPDATE_CHANNEL]="${GRAPHENEOS_UPDATE_CHANNEL:-${ROM_PROFILE[DEFAULT_UPDATE_CHANNEL]}}"
+  # Read the validated TOML input, not a previous ROM's resolved channel.
+  # An explicitly empty caller override still selects the family default.
+  if [[ -v GRAPHENEOS_UPDATE_CHANNEL ]]; then
+    GRAPHENEOS[UPDATE_CHANNEL]="${GRAPHENEOS_UPDATE_CHANNEL:-${ROM_PROFILE[DEFAULT_UPDATE_CHANNEL]}}"
+  else
+    GRAPHENEOS[UPDATE_CHANNEL]="${TOML_CONFIG_VALUES[update_channel]-${ROM_PROFILE[DEFAULT_UPDATE_CHANNEL]}}"
+  fi
   GRAPHENEOS[UPDATE_TYPE]="${ROM_UPDATE_TYPE:-${ROM_PROFILE[DEFAULT_UPDATE_TYPE]}}"
   GRAPHENEOS[OTA_URL]="${GRAPHENEOS[OTA_URL]:-}"
   GRAPHENEOS[OTA_TARGET]="${GRAPHENEOS[OTA_TARGET]:-}"
@@ -168,9 +174,12 @@ function resolve_rom_profile() {
   _require_profile_boolean \
     ROM_PROFILE_CLEAR_VBMETA_FLAGS \
     "${ROM_PROFILE[CLEAR_VBMETA_FLAGS]}" || return 1
-  if [[ ! "${GRAPHENEOS[UPDATE_CHANNEL]}" =~ ^[a-z0-9]+([_-][a-z0-9]+)*$ ||
-    ! "${GRAPHENEOS[UPDATE_TYPE]}" =~ ^[a-z0-9]+([_-][a-z0-9]+)*$ ]]; then
-    echo "Error: invalid ROM update channel or type." >&2
+  if [[ ! "${GRAPHENEOS[UPDATE_CHANNEL]}" =~ ^[a-z0-9]+([_-][a-z0-9]+)*$ ]]; then
+    echo "Error: invalid GRAPHENEOS[UPDATE_CHANNEL]. Omit the channel to use ${ROM_PROFILE[DEFAULT_UPDATE_CHANNEL]} for ${ROM_FAMILY}." >&2
+    return 1
+  fi
+  if [[ ! "${GRAPHENEOS[UPDATE_TYPE]}" =~ ^[a-z0-9]+([_-][a-z0-9]+)*$ ]]; then
+    echo "Error: invalid ROM update type." >&2
     return 1
   fi
 }
