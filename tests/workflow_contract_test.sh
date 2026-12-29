@@ -307,6 +307,7 @@ def value(expression, inputs, secrets=None):
     expression = re.sub(r"inputs\.([a-z-]+)", lambda m: repr(inputs[m[1]]), expression)
     expression = re.sub(r"secrets\.([A-Z_]+)", lambda m: repr((secrets or {})[m[1]]), expression)
     expression = expression.replace("github.event_name", repr("workflow_dispatch"))
+    expression = expression.replace("github.ref", repr("refs/heads/main"))
     expression = expression.replace("&&", " and ").replace("||", " or ")
     expression = re.sub(r"!(?!=)", " not ", expression)
     return eval(expression.strip(), {"__builtins__": {}}, {})
@@ -333,7 +334,8 @@ assert "persist-credentials: ${{ inputs.publish" in build
 for release_type in ("default", "build-only"):
     for mode in ("disposable", "repository"):
         inputs = {"release-type": release_type, "signing-mode": mode,
-                  "publish": release_type != "build-only", "source-artifact-id": ""}
+                  "publish": release_type != "build-only", "source-artifact-id": "",
+                  "development-profile": "none"}
         selected = [name for name, section in routes.items() if value(condition(section), inputs)]
         expected = "manual_build" if inputs["publish"] else (
             "manual_device_candidate" if mode == "repository" else "manual_build_only")
