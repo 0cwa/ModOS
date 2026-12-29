@@ -308,6 +308,9 @@ PixeneOS can be run locally on Linux.
 
 1. Clone or fork the repository.
 2. Review the checked-in `env.toml` example and set the device, ROM family/update channel, root settings, and module toggles you need. Configuration is typed and validated by `src/config_schema.sh`.
+
+   GrapheneOS defaults to `stable` and LineageOS to `nightly`. If your existing `env.toml` pins `'GRAPHENEOS[UPDATE_CHANNEL]' = "stable"`, comment out that line to use the LineageOS default.
+
 3. Run the patch pipeline:
 
    ```shell

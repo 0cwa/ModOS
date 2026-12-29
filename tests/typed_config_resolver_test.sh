@@ -104,6 +104,52 @@ test_section_semantics() (
   )
 )
 
+test_local_update_channel() (
+  local config="${TEST_ROOT}/channel.toml"
+  unset GRAPHENEOS_UPDATE_CHANNEL
+  printf '%s\n' '[device]' 'DEVICE_NAME = "shiba"' 'ROM_FAMILY = "grapheneos"' \
+    "'GRAPHENEOS[UPDATE_CHANNEL]' = \"beta\"" >"${config}"
+  check_toml_env "${config}" >/dev/null
+
+  # main.sh resolves the profile before get_latest_version resolves it again.
+  curl() {
+    assert_equals "https://releases.grapheneos.org/shiba-beta" "${!#}" "local metadata request"
+    printf '%s\n' '2026071700 1784260800'
+  }
+  resolve_rom_profile
+  get_latest_version >/dev/null
+  assert_equals beta "${GRAPHENEOS[UPDATE_CHANNEL]}" "selected channel"
+
+  GRAPHENEOS_UPDATE_CHANNEL=alpha
+  resolve_rom_profile
+  assert_equals alpha "${GRAPHENEOS[UPDATE_CHANNEL]}" "caller overrides TOML"
+  GRAPHENEOS_UPDATE_CHANNEL=''
+  resolve_rom_profile
+  assert_equals stable "${GRAPHENEOS[UPDATE_CHANNEL]}" "empty caller uses the ROM default"
+  unset GRAPHENEOS_UPDATE_CHANNEL
+
+  printf '%s\n' '[device]' "'GRAPHENEOS[UPDATE_CHANNEL]' = \"bad channel\"" >"${config}"
+  check_toml_env "${config}" >/dev/null
+  if resolve_rom_profile; then
+    fail "invalid local channel silently fell back to the default"
+  fi
+
+  # Reload the shipped example after an explicit selection. It should leave
+  # the channel to the ROM even when a caller changes the target.
+  check_toml_env "${REPO_ROOT}/env.toml" >/dev/null
+  resolve_rom_profile
+  assert_equals stable "${GRAPHENEOS[UPDATE_CHANNEL]}" "GrapheneOS example channel"
+
+  local channel
+  channel="$(env ROM_FAMILY=lineageos DEVICE_NAME=pdx235 bash -euo pipefail -c '
+    source src/util_functions.sh
+    check_toml_env >/dev/null
+    resolve_rom_profile
+    printf "%s" "${GRAPHENEOS[UPDATE_CHANNEL]}"
+  ')"
+  assert_equals nightly "${channel}" "LineageOS override of the shipped example"
+)
+
 test_precedence_and_omission() (
   local tmpdir="${TEST_ROOT}/precedence"
   mkdir -p "${tmpdir}"
@@ -198,6 +244,7 @@ test_shizuku_default_and_override() (
 
 test_current_legacy_env
 test_section_semantics
+test_local_update_channel
 test_precedence_and_omission
 test_rejections
 test_local_default_matches_shared_scheduled_settings
