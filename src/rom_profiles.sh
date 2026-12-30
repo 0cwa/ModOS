@@ -160,6 +160,9 @@ function resolve_rom_profile() {
   elif [[ "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]:-}" != 'true' &&
     "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]:-}" != 'false' ]]; then
     : # Preserve a direct invalid value so the validation below rejects it.
+  elif [[ ! -v ADDITIONALS_MAS_COMPATIBLE_SEPOLICY &&
+    -v 'TOML_CONFIG_VALUES[compatible_sepolicy_patching]' ]]; then
+    ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]="${TOML_CONFIG_VALUES[compatible_sepolicy_patching]}"
   else
     ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]="${ROM_PROFILE[DEFAULT_COMPATIBLE_SEPOLICY]}"
   fi
