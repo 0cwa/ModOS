@@ -150,6 +150,37 @@ test_local_update_channel() (
   assert_equals nightly "${channel}" "LineageOS override of the shipped example"
 )
 
+test_local_compatible_sepolicy() (
+  local config="${TEST_ROOT}/policy.toml"
+  unset ADDITIONALS_MAS_COMPATIBLE_SEPOLICY
+  printf '%s\n' '[device]' 'DEVICE_NAME = "pdx235"' 'ROM_FAMILY = "lineageos"' \
+    '[build]' "'ADDITIONALS[MSD]' = false" "'ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]' = false" >"${config}"
+  check_toml_env "${config}" >/dev/null
+  resolve_rom_profile
+  assert_equals false "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" "LineageOS explicit opt-out"
+
+  ADDITIONALS[MSD]=true
+  resolve_rom_profile
+  assert_equals true "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" "pdx235 MSD requires compatible policy"
+  ADDITIONALS[MSD]=false
+  resolve_rom_profile
+  assert_equals false "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" "restore recipe after MSD override"
+
+  printf '%s\n' '[device]' 'DEVICE_NAME = "shiba"' 'ROM_FAMILY = "grapheneos"' \
+    '[build]' "'ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]' = true" >"${config}"
+  check_toml_env "${config}" >/dev/null
+  resolve_rom_profile
+  assert_equals true "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" "GrapheneOS explicit opt-in"
+  ADDITIONALS_MAS_COMPATIBLE_SEPOLICY=false resolve_rom_profile
+  assert_equals false "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" "caller overrides recipe"
+  resolve_rom_profile
+  assert_equals true "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" "restore recipe after caller override"
+  printf '%s\n' '[device]' 'ROM_FAMILY = "grapheneos"' >"${config}"
+  check_toml_env "${config}" >/dev/null
+  resolve_rom_profile
+  assert_equals false "${ADDITIONALS[MAS_COMPATIBLE_SEPOLICY]}" "omission restores GrapheneOS default"
+)
+
 test_precedence_and_omission() (
   local tmpdir="${TEST_ROOT}/precedence"
   mkdir -p "${tmpdir}"
@@ -245,6 +276,7 @@ test_shizuku_default_and_override() (
 test_current_legacy_env
 test_section_semantics
 test_local_update_channel
+test_local_compatible_sepolicy
 test_precedence_and_omission
 test_rejections
 test_local_default_matches_shared_scheduled_settings
